@@ -667,14 +667,27 @@ struct
   (* ---- 8. Proofs ---- *)
   type metas = (string * string list * B.form) list
   fun put_metas (ms : metas) p = List.foldl (fn ((m, xs, q), p) => B.inst_meta m xs q p) p ms
-  val named : (B.form * D.sequent) list array = Array.array (1009, [])
+  (* The earliest origin of each statement. It refers only to theorems that were made before it, so references
+     never form a circle. *)
+  val origins : (B.form * D.origin) list array = Array.array (1009, [])
   fun slot p = Word.toInt (Word.mod (hash_form p, 0w1009))
+  fun origin p = Option.map #2 (List.find (fn (q, _) => q = p) (Array.sub (origins, slot p)))
   val entered = ref 0
-  fun enter_new_proofs () =
-    let val n = List.length (!D.proofs)
-        val new = List.take (!D.proofs, n - !entered)
-    in (entered := n; List.app (fn (p, a) => Array.update (named, slot p, (p, a) :: Array.sub (named, slot p))) (List.rev new)) end
-  fun earlier p = Option.map #2 (List.find (fn (q, _) => q = p) (Array.sub (named, slot p)))
+  fun enter_new_origins () =
+    let
+      val n = List.length (!D.history)
+      val new = List.take (!D.history, n - !entered)
+      (* A proof that uses its own statement only repeats a theorem that the kernel of BASE made directly from
+         an axiom: no origin. *)
+      fun uses p (D.Seq (_, q, t, _)) =
+        case t of
+          D.Hyp => false | D.Th _ => p = q | D.Ap (a, b) => uses p a orelse uses p b
+        | D.Lam (_, a) => uses p a | D.Gen (_, a) => uses p a
+      fun repeats (p, D.Proved a) = uses p a
+        | repeats (p, D.Instance (q, _)) = p = q
+      fun enter (p, a) =
+        if Option.isSome (origin p) orelse repeats (p, a) then () else Array.update (origins, slot p, (p, a) :: Array.sub (origins, slot p))
+    in (entered := n; List.app enter (List.rev new)) end
   val failures : B.form list ref = ref []
 
   fun axiom p =
@@ -700,19 +713,18 @@ struct
     else if p = singleton_statement then SOME (singleton ())
     else if p = empty_statement then SOME (empty_set ()) else NONE
   fun reference (ms : metas) p =
-    let val q = T (put_metas ms p)
-    in known q (fn () => once q (fn () =>
-         case own_proof p of SOME a => theorem a | NONE =>
-         case earlier p of
-           SOME a => (case a of
-               D.Seq (_, _, D.Th _, _) => leaf ms p
-             | _ => theorem (inside ms a))
-         | NONE => leaf ms p)) end
-  and leaf ms p =
-    case List.find (fn (q, _, _) => q = p) (!D.instances) of
-      SOME (_, source, more) => theorem (translate_theorem (List.map (fn (m, xs, q) => (m, xs, put_metas ms q)) more) source)
-    | NONE => theorem (axiom (put_metas ms p))
-  and translate_theorem ms p = reference ms p
+    let
+      val q = T (put_metas ms p)
+      fun prove () =
+        case own_proof p of
+          SOME a => a
+        | NONE =>
+            (case origin p of
+               SOME (D.Instance (source, more)) => reference (List.map (fn (m, xs, r) => (m, xs, put_metas ms r)) more) source
+             | SOME (D.Proved (a as D.Seq (_, _, t, _))) =>
+                 (case t of D.Th _ => axiom (put_metas ms p) | _ => inside ms a)
+             | NONE => axiom (put_metas ms p))
+    in known q (fn () => once q (fn () => theorem (prove ()))) end
   (* a part without assumptions is a theorem of its own: it is proved once, all others refer to it *)
   and translate (ms : metas) (a as D.Seq (hs, p, t, _)) =
     case (hs, t) of
@@ -731,5 +743,5 @@ struct
     | D.Gen (x, a) => allI x (translate ms a)
 
   (* the theorem of BASE as a theorem of Stage00 *)
-  fun from_base th = (enter_new_proofs (); theorem (translate_theorem [] (BaseKernel.concl th)))
+  fun from_base th = (enter_new_origins (); theorem (reference [] (BaseKernel.concl th)))
 end;

@@ -1,16 +1,17 @@
 (* theory_chain/Stage00/workshop/named_proofs.ML: loaded directly after base_trees.ML. Each theorem that is
-   proved by BaseTrees.theorem is remembered with its proof term. A proof term that uses an earlier theorem
-   contains only its statement, a reference; the translator finds the proof here. *)
+   made by BaseTrees.theorem or BaseTrees.instance is remembered with its origin. A proof term that uses an
+   earlier theorem contains only its statement, a reference; the translator finds the origin here. *)
 structure BaseTrees =
 struct
   open BaseTrees
-  val proofs : (BaseLanguage.form * sequent) list ref = ref []
-  (* (statement, earlier theorem, metavariables): the statement is the earlier theorem with these formulas *)
-  val instances : (BaseLanguage.form * BaseLanguage.form * (string * string list * BaseLanguage.form) list) list ref = ref []
+  datatype origin =
+      Proved of sequent
+    (* the earlier theorem with this statement, with formulas for its metavariables *)
+    | Instance of BaseLanguage.form * (string * string list * BaseLanguage.form) list
+  (* statements with their origins, the newest first *)
+  val history : (BaseLanguage.form * origin) list ref = ref []
+  fun note th origin = (history := (BaseKernel.concl th, origin) :: !history; th)
+  fun theorem s = note (BaseTrees.theorem s) (Proved s)
   fun instance metas th =
-    let val result = List.foldl (fn ((m, xs, p), th) => BaseKernel.inst_meta m xs p th) th metas
-    in (instances := (BaseKernel.concl result, BaseKernel.concl th, metas) :: !instances; result) end
-  fun theorem s =
-    let val th = BaseTrees.theorem s
-    in (proofs := (BaseKernel.concl th, s) :: !proofs; th) end
+    note (List.foldl (fn ((m, xs, p), th) => BaseKernel.inst_meta m xs p th) th metas) (Instance (BaseKernel.concl th, metas))
 end;
