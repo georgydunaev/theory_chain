@@ -1,0 +1,248 @@
+STEPS: how the formal system can become more and more advanced
+==============================================================
+
+This is a map, not a work plan. The groups go from simple to advanced. For each step:
+
+  Adds:    what the new system has that the old one has not
+  Theorem: what must be proved, so that the step is safe
+  Needs:   steps that must come before, or that make it much easier
+  Helps:   what becomes easier afterwards
+
+The last two sections compare the steps and propose where to start.
+
+
+0. FOUR KINDS OF STEPS
+----------------------
+
+They are justified in different ways, so they should not be mixed.
+
+  [symbol]  A new symbol with a definition.
+            Theorem: if the new system proves F, the old one proves F*, where F* is F with the symbol replaced.
+  [rule]    A new rule, the same formulas.
+            Theorem: if the new system proves F, the old one proves F.
+  [form]    Another way to write formulas or proofs.
+            Theorem: the translation keeps provability, if possible in both directions.
+  [axiom]   A stronger theory. The old system can not justify it in this way. It is an assumption, and must be
+            marked as one.
+
+Each theorem of the first three kinds can be used in two ways:
+
+  - as a program: it turns a given new proof into an old proof, and the old kernel checks the result.
+    Nothing new must be trusted, but the old proof may be long.
+  - as a new kernel: the next stage has the new rule built in, and the theorem is the reason to accept it.
+    Proofs stay short. We then trust that the coded definitions describe the real systems.
+
+
+1. PROPOSITIONAL LOGIC
+----------------------
+
+Start: letters, _|_, (A -> B), three axioms, modus ponens.
+
+1.1  Proofs from assumptions, and the deduction theorem  [rule]
+     Adds:    "B is provable from the assumptions G"; if B is provable from G and A, then (A -> B) is provable
+              from G.
+     Theorem: induction over the proof, with these cases: an axiom or an assumption in G, A itself, modus ponens.
+     Needs:   nothing. No translation of formulas, no substitution.
+     Helps:   almost every later proof. Without it even (A -> A) is a small puzzle.
+     Note:    removing one assumption makes a proof about three times longer. So many assumptions should first be
+              joined into one, or the rule should be built into the kernel.
+
+1.2  Lemmas  [rule]
+     Adds:    a proved formula may be used like an axiom, by reference.
+     Theorem: if G proves A, and G with A proves B, then G proves B.
+     Needs:   proofs from assumptions (1.1), but not the deduction theorem.
+     Helps:   size. A lemma is proved once, however often it is used. A reference goes only to something earlier.
+
+1.3  Defined connectives: true, not, and, or, iff  [symbol]
+     Adds:    the connectives with their definitions.
+     Theorem: Stage00/THEOREM.md, for true, not, and, or.
+     Needs:   nothing.
+     Helps:   readable formulas; joining assumptions with "and".
+
+1.4  Schemes: letters stand for any formula  [rule]
+     Adds:    from A infer A with a formula put for a letter.
+     Theorem: an axiom with a formula put for a letter is an axiom again; then induction over the proof.
+     Needs:   nothing. There are no bound variables yet, so nothing can be captured.
+     Helps:   one proof serves for all formulas of the same shape.
+     Note:    not allowed for letters that occur in an assumption.
+
+1.5  Replacement of equivalent formulas  [rule]
+     Adds:    from (A iff B) infer (C iff C'), where C' is C with some A replaced by B.
+     Theorem: induction over C.
+     Needs:   1.1 and 1.3 make it easy.
+     Helps:   every step in which a definition is expanded inside a larger formula.
+
+1.6  Natural deduction  [form]
+     Adds:    rules that introduce and eliminate each connective.
+     Theorem: each rule can be derived from the axioms.
+     Needs:   1.1, 1.3.
+     Helps:   proofs that look like the proofs in a textbook, short and easy to write.
+
+1.7  Truth tables  [rule]
+     Adds:    a formula that is true in every line of its truth table is a theorem.
+     Theorem: completeness of propositional logic. The usual proof (Kalmar) uses 1.1.
+     Needs:   1.1; also a coded "value of a formula".
+     Helps:   all purely propositional steps become automatic.
+     Note:    the table doubles with each letter. A search that produces a normal proof is often enough, and needs
+              no theorem at all, because the kernel checks the proof.
+
+
+2. FIRST-ORDER LOGIC
+--------------------
+
+Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, generalisation.
+
+2.1  Basic facts about "free", FFI and substitution
+     Adds:    nothing to the system; these are lemmas, for example: if x is not free in A, then A[t/x] is A.
+     Needs:   nothing, but it is the first place where variables make proofs long.
+     Helps:   every step below.
+
+2.2  Deduction theorem with quantifiers  [rule]
+     Adds:    1.1 for first-order logic.
+     Theorem: as in 1.1, with one more case, generalisation. Condition: no generalisation over a variable that is
+              free in the assumption.
+     Needs:   1.1 as a model, and "not free". No substitution of its own.
+     Helps:   everything below, more than any other step.
+
+2.3  Existential quantifier  [symbol]
+     Adds:    (exists x A) for (not (all x (not A))), and the rule "take such an x".
+     Needs:   1.3 as a model, 2.1; for the rule also 2.2.
+     Helps:   every proof that uses an object that exists.
+
+2.4  Other names for bound variables  [rule]
+     Adds:    (all x A) may be written (all y A[y/x]), if y is not free in A and FFI(y, x, A).
+     Needs:   2.1; for use inside larger formulas also 1.5 for first-order logic.
+     Helps:   FFI is no longer an obstacle: rename first, then substitute.
+
+2.5  Replacement of equivalent formulas under quantifiers  [rule]
+     Needs:   1.5, 2.2.
+     Helps:   definitions (2.7), equality (2.8), class terms (2.10).
+
+2.6  Natural deduction with quantifiers  [form]
+     Needs:   1.6, 2.2, 2.3.
+     Helps:   short proofs.
+
+2.7  Defined predicate symbols  [symbol]
+     Adds:    P(x, y, ...) for a formula, first without parameters, then with them.
+     Theorem: expanding P in a proof gives a proof.
+     Needs:   without parameters: only that the formula has no free variables. With parameters: substitution of
+              several variables at once, and 2.4.
+     Helps:   size. Without definitions the statements become far too long.
+     Note:    the kernel of Stage00 has such definitions as abbreviations. This theorem justifies them.
+
+2.8  Equality  [symbol]
+     Adds:    (x = y) for (all z ((z in x) iff (z in y))).
+     Needs:   it is a special case of 2.7 with two parameters. The work in Stage00_equality_first_stopped can be used.
+     Helps:   2.9.
+
+2.9  Leibniz law  [rule]
+     Adds:    from (x = y) and A infer A with some x replaced by y.
+     Theorem: induction over A; for (x in z) it needs the axiom of extensionality.
+     Needs:   2.8, and 2.5 as a model.
+     Helps:   all mathematics with "=".
+
+2.10 Class terms {x | A}, constants and function symbols  [symbol]
+     Adds:    terms that are not variables: the empty class, {a, b}, the union, f(x).
+     Theorem: an atom with a term is replaced by "there is a class c with the elements of the term, and ... c ...".
+     Needs:   2.3, 2.5, 2.8, 2.9; for function symbols also "there is exactly one".
+     Helps:   ordinary mathematical notation.
+
+2.11 Schemes with formulas as parameters  [rule]
+     Adds:    1.4 for first-order logic: one proof for all formulas A(x).
+     Needs:   2.4, because a formula that is put in may contain variables that would be captured.
+     Helps:   induction principles, comprehension, size.
+
+2.12 De Bruijn numbers  [form]
+     Adds:    bound variables are numbers, not names.
+     Theorem: both ways of writing prove the same formulas.
+     Needs:   2.1, 2.4.
+     Helps:   the kernel: no names, no FFI. It helps people less, because it is harder to read.
+
+
+3. SET THEORY
+-------------
+
+3.1  Pairs, relations, functions
+     Needs:   2.7 to 2.10 for comfort.
+     Helps:   everything below.
+
+3.2  Inductive definitions
+     Adds:    "the least class closed under these clauses", with its induction principle.
+     Needs:   comprehension with quantifiers over classes, which Stage00 has.
+     Helps:   codes of formulas and proofs, natural numbers. All our theorems about formal systems use it.
+
+3.3  Natural numbers and recursion
+     Needs:   3.1, 3.2. That the numbers form a set needs the axiom of infinity.
+     Helps:   lengths of proofs, programs, arithmetic.
+
+3.4  More axioms: union, power set, infinity, replacement, choice, Tarski  [axiom]
+     The earlier stages do not justify them. Sometimes a weaker statement can be proved: "if the old theory has no
+     contradiction, the new one has none".
+
+
+4. THE SYSTEM SPEAKS ABOUT ITSELF
+---------------------------------
+
+4.1  Verified translation programs
+     Adds:    a program for each step above, with a proof that it always gives a correct result.
+     Needs:   3.3, and a coded notion of "program".
+
+4.2  Verified proof checker
+     Theorem: if the checker accepts, there is a proof.
+     Needs:   4.1.
+     Helps:   a large computation can replace a long proof.
+
+4.3  From "F is provable" to F  [axiom]
+     This looks harmless but makes the theory stronger: by the theorem of Loeb, a consistent theory of this kind
+     can not prove "if F is provable, then F" for every F. So it is an assumption, not a justified step.
+
+
+5. WHICH STEP MAKES WHICH ONE EASIER
+------------------------------------
+
+  1.1 deduction theorem  ->  1.5, 1.6, 1.7, 2.2 and, through 2.2, almost everything
+  1.2 lemmas             ->  size, everywhere
+  1.3 connectives        ->  1.5, 1.6, 2.3
+  2.1 facts about names  ->  2.3, 2.4, 2.7, 2.12
+  2.2 deduction, all     ->  2.3, 2.5, 2.6
+  2.4 renaming           ->  2.7 with parameters, 2.11, 2.12
+  2.5 replacement        ->  2.7, 2.8, 2.9, 2.10
+  2.7 definitions        ->  2.8, size everywhere
+
+What we learned from the first attempts: the translator from BASE to Stage00 had to do these steps itself, as
+programs without a proof: assumptions (2.2), lemmas (1.2), renaming (2.4), replacement (2.5), definitions (2.7),
+equality (2.8, 2.9), class terms (2.10). So these are the features that Stage00 lacks most.
+
+
+6. PROPOSAL: WHERE TO START
+---------------------------
+
+First 1.1, the deduction theorem for propositional logic. Reasons:
+  - It is the easiest theorem in this file: the formulas are not translated, so we need neither "translation" nor
+    "exactly one translation". There are no variables.
+  - It is used by more later steps than any other.
+
+Then:
+  1.1  deduction theorem, propositional
+  1.2  lemmas
+  2.1  facts about "not free", only as many as 2.2 needs
+  2.2  deduction theorem with quantifiers
+  2.3  existential quantifier
+  2.5  replacement of equivalent formulas
+  2.4  renaming, with the facts about substitution from 2.1
+  2.7  defined predicate symbols, first without parameters
+  2.8  equality, then 2.9 and 2.10
+
+Not needed for this path, can be done at any time: 1.4, 1.6, 1.7, 2.6, 2.11, 2.12.
+
+One warning. A theorem about a coded system does not by itself shorten our proofs in Stage00. The deduction theorem
+for propositional logic (1.1) is mainly a model for 2.2. The real gain comes when 2.2 is proved and the kernel of the
+next stage, Stage01, has it as a rule. So Stage01 could be: Stage00 with assumptions (2.2) and lemmas (1.2).
+
+
+OPEN QUESTIONS
+--------------
+
+  - Does a new stage start with one new feature, or with a group, such as 1.1, 1.2 and 2.2 together?
+  - Is a step used as a program, as a new kernel, or both? (section 0)
+  - When does a stage become the workshop, so that BASE is no longer needed?

@@ -3,6 +3,7 @@
 An "imaginary history" of the foundations of mathematics: a tiny set theory was found first, and each
 richer theory grew out of it, justified by the one before. The stages are the folders `Stage00`, `Stage01`, ...
 
+- `STEPS.txt`: how the system can become more advanced, step by step, and where to start.
 - `Stage00/THEOREM.md`: the first theorem, about defined connectives, and its proof on paper.
 - `Stage00/kernel.ML`: the kernel of Stage00: logic, four axioms of set theory, definitions as abbreviations.
   Only this file must be trusted. `Stage00/kernel_test.ML`: its tests.
