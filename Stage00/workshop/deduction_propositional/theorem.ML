@@ -2,5 +2,5 @@
 structure Definitions = DefinitionsOf (open Logic);
 structure Theorem =
 struct
-  val all_theorems = Definitions.existence () @ List.map Definitions.about_the_classes [("deduction", Proof.deduction)]
+  val all_theorems = Definitions.existence () @ Definitions.about_the_classes [("deduction", Proof.deduction)]
 end;

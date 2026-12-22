@@ -76,6 +76,9 @@ struct
           in D.conjE1 both :: tuple_parts ts us ss rs (D.conjE2 both) end
       | tuple_parts _ _ _ _ _ = raise BASE "tuple_parts"
 
+    (* h1 --> ... --> th, for the hypotheses of th *)
+    fun close th = D.theorem (List.foldr (fn (h, th) => D.impI h th) th (D.hyps th))
+
     (* ---- an instance of the induction principle, from closed and least ----
        The class q0 has the tuples of the relation that have the property phi if their parameters are ps. *)
     fun prove_induction ({relation, ps, phi, outer, ...} : request) =
@@ -134,7 +137,10 @@ struct
                 let val ts = params @ List.map code us
                 in leave ts (if simple then [] else List.map (set_among facts) params @ List.map (code_set_among facts) us) th (fn th => th) end
               | (Cond _, th) => th) given
-            val in_relation = mps (at (params @ names (#vars c)) (prove_rule r c))
+            (* Only this clause of the relation is a hypothesis here, not the whole definition: each step of the
+               compiled proof carries its hypotheses along. *)
+            val rule = prove_rule r c
+            val in_relation = mps (at (params @ names (#vars c)) (D.assume (D.concl rule)))
               (ListPair.map (fn (Rec _, th) => D.conjE1 th | (Cond _, th) => th) (#prems c, inside))
             (* The property, for the parameters ps, is the hypothesis h. It is moved to the parameters of the
                clause by the equations params = ps: premises --> property, with marks for the parameters. *)
@@ -153,7 +159,8 @@ struct
               (ListPair.map (fn (Rec _, th) => D.conjI (D.conjE1 th) (mps (D.conjE2 th) (List.map D.assume eqs)) | (Cond _, th) => th) (#prems c, inside))
             val property = List.foldr (fn (e, th) => D.impI e th) property eqs
             val th = enter (params @ res) res_sets (D.conjI in_relation property)
-          in (h, generalise (#params r @ #vars c) (List.map (D.concl o #2) given) th) end
+            val th = generalise (#params r @ #vars c) (List.map (D.concl o #2) given) th
+          in (h, mps (D.of_thm (close th)) (List.map (fn p => if p = D.concl rule then rule else D.assume p) (D.hyps th))) end
         val parts = List.map one (#rules r)
         val xs = names (#args r)
         val major = definition s (ps @ xs)
@@ -185,40 +192,70 @@ struct
       in D.exI "c#" (conj (closed (v "c#") r) (least (v "c#") r)) c0 (D.conjI (conjs_intro (List.map one (#rules r))) is_least) end
 
     (* ---- a theorem of the kernel ----
-       th: a sequent with metavariables. Its hypotheses are clauses, induction instances, facts about
-       sets, and those in keep. The result: definitions of the classes --> keep --> th. *)
-    fun close th = D.theorem (List.foldr (fn (h, th) => D.impI h th) th (D.hyps th))
-    (* the proofs found so far: a hypothesis, and a sequent that proves it with the definitions put in *)
-    val proved : (form * D.sequent) list ref = ref []
-    fun conclude keep th =
+       th: a sequent with metavariables. Its hypotheses are lemmas, and "leaves": clauses, induction instances, facts
+       about sets, and conditions. Each step of a compiled proof carries its premises along, so they must be few and short:
+       1. All leaves together are one premise. The lemmas are proved from it, still with metavariables.
+       2. Then the classes are put for the metavariables, and the leaves are proved from the definitions. *)
+    (* theorems (premise --> h), each proved once *)
+    fun from_premise (table : (form * D.sequent) list ref) premise h prove =
+      let val th = case List.find (fn (p, _) => p = h) (!table) of
+              SOME (_, th) => th
+            | NONE => let val th = D.of_thm (D.theorem (D.impI premise (prove ()))) in (table := (h, th) :: !table; th) end
+      in D.impE th (D.assume premise) end
+    (* a conjunction as a premise: its parts, and a function that proves a sequent whose hypotheses are parts *)
+    fun together parts =
       let
-        val hs = List.filter (fn h => not (List.exists (fn k => k = h) keep)) (D.hyps th)
-        val main = D.of_thm (put_definitions (D.theorem (generalise [] (hs @ keep) th)))
-        fun rule_proof h =
-          let fun first [] = NONE
-                | first ((r : relation, c : rule) :: more) = if rule_fact r (#name c) = h then SOME (prove_rule r c) else first more
-          in first (List.concat (List.map (fn r => List.map (fn c => (r, c)) (#rules r)) relations)) end
-        fun sets_proof h =
+        val (premise, table) = (conjs parts, ref [])
+        (* th: the conjunction of the parts from p on. Each rest is a theorem, so the next one takes few steps. *)
+        fun split (p :: q :: more) th =
+              (ignore (from_premise table premise p (fn () => D.conjE1 th));
+               split (q :: more) (from_premise table premise (conjs (q :: more)) (fn () => D.conjE2 th)))
+          | split [p] th = ignore (from_premise table premise p (fn () => th))
+          | split [] _ = ()
+        val _ = split parts (D.assume premise)
+        fun part h = from_premise table premise h (fn () => raise BASE "conclude: not a part of the premise")
+      in {premise = premise, prove = from_premise table premise, use = fn s => mps (D.of_thm (close s)) (List.map part (D.hyps s))} end
+
+    val definitions = List.concat (List.map (fn r => [closed (v (class_name r)) r, least (v (class_name r)) r]) relations)
+    val premises = definitions @ List.map define conditions
+    val given = together premises
+    fun leaf_proof h =
+      let
+        fun rule_proof [] = NONE
+          | rule_proof ((r : relation, c : rule) :: more) = if rule_fact r (#name c) = h then SOME (prove_rule r c) else rule_proof more
+        fun sets_proof () =
           case List.find (fn r : relation => sets_hyp (#meta r) = h) relations of
-            NONE => NONE
-          | SOME r => let val p = mem (v "x") (v (class_name r)) in SOME (D.allI "x" (D.impI p (set_by (D.assume p)))) end
-        fun find_proof h =
-          case List.find (fn (p, _) => p = h) (!lemmas) of
-            SOME (_, th) => conclude keep th
-          | NONE =>
-          case List.find (fn {hyp, ...} : request => hyp = h) (!requests) of
-            SOME request => prove_induction request
-          | NONE =>
-          case (rule_proof h, sets_proof h) of
-            (SOME th, _) => th | (_, SOME th) => th | _ => raise BASE "conclude: a hypothesis has no proof"
-        fun proof_of h =
-          case List.find (fn (p, _) => p = h) (!proved) of
-            SOME (_, th) => th
-          | NONE =>
-              let val s = find_proof h
-                  val th = mps (D.of_thm (close s)) (List.map D.assume (D.hyps s))
-              in (proved := (h, th) :: !proved; th) end
-      in mps (mps main (List.map proof_of hs)) (List.map (D.assume o define) keep) end
+            NONE => raise BASE "conclude: a hypothesis has no proof"
+          | SOME r => let val p = mem (v "x") (v (class_name r)) in D.allI "x" (D.impI p (set_by (D.assume p))) end
+      in
+        if List.exists (fn k => k = h) conditions then D.assume (define h) else
+        case List.find (fn {hyp, ...} : request => hyp = h) (!requests) of
+          SOME request => prove_induction request
+        | NONE => (case rule_proof (List.concat (List.map (fn r => List.map (fn c => (r, c)) (#rules r)) relations)) of
+                     SOME th => th | NONE => sets_proof ())
+      end
+    fun lemma_proof h = Option.map #2 (List.find (fn (p, _) => p = h) (!lemmas))
+    (* the leaves of ths and of their lemmas; seen: the hypotheses found already *)
+    fun leaves_of ths =
+      let
+        val (seen, found) = (ref [], ref [])
+        fun visit h =
+          if List.exists (fn p => p = h) (!seen) then () else
+          (seen := h :: !seen; case lemma_proof h of SOME th => List.app visit (D.hyps th) | NONE => found := h :: !found)
+      in (List.app (List.app visit o D.hyps) ths; List.rev (!found)) end
+    (* theorems that are proved together share the premise, so each lemma is proved once *)
+    fun conclude_all ths =
+      let
+        val leaves = leaves_of ths
+        val {premise, prove, ...} = together leaves
+        fun from_leaves th = mps (D.of_thm (close th)) (List.map (fn h =>
+          prove h (fn () => case lemma_proof h of SOME th => from_leaves th | NONE => raise BASE "conclude: a leaf")) (D.hyps th))
+        fun leaf h = #prove given (define h) (fn () => #use given (leaf_proof h))
+        fun all_of [] = raise BASE "conclude: no leaves"
+          | all_of [h] = leaf h
+          | all_of (h :: more) = #prove given (define (conjs (h :: more))) (fn () => D.conjI (leaf h) (all_of more))
+        val all = all_of leaves
+      in List.map (fn th => D.impE (D.of_thm (put_definitions (D.theorem (D.impI premise (from_leaves th))))) all) ths end
 
     (* ---- the theorems for the user: closed theorems of the kernel of BASE ---- *)
     fun closed_theorem name hs th =
@@ -227,12 +264,17 @@ struct
         val p = BaseKernel.concl th
       in if meta_free p andalso only_names [] p then (print ("\n@@BASE kernel theorem " ^ name ^ ", closed\n"); (name, th))
          else raise BASE (name ^ " is not closed") end
-    val definitions = List.concat (List.map (fn r => [closed (v (class_name r)) r, least (v (class_name r)) r]) relations)
-    fun about_the_classes (name, th) = closed_theorem name (definitions @ List.map define conditions) (conclude conditions th)
+    (* all definitions and conditions, as one conjunction --> th *)
+    fun about_the_classes theorems =
+      ListPair.map (fn ((name, _), th) => closed_theorem name [#premise given] th) (theorems, conclude_all (List.map #2 theorems))
     fun existence () = List.map (fn r => closed_theorem ("exists_" ^ #meta r) [] (exists_theorem r)) relations
-    (* a small statement with the names xs and the hypotheses hs, that tests the coded definitions *)
-    fun example xs hs (name, goal, th) =
-      if D.concl th <> goal then raise BASE ("example: another statement, " ^ name) else
-      (ignore (conclude conditions (lemma (generalise xs hs th))); print ("\n@@example " ^ name ^ "\n"))
+    (* small statements with the names xs and the hypotheses hs, that test the coded definitions *)
+    fun examples xs hs all =
+      let
+        fun prepare (name, goal, th) =
+          if D.concl th = goal then lemma (generalise xs hs th) else raise BASE ("example: another statement, " ^ name)
+        val ths = conclude_all (List.map prepare all)
+      in ListPair.app (fn ((name, _, _), th) =>
+        (ignore (D.theorem (D.impI (#premise given) th)); print ("\n@@example " ^ name ^ "\n"))) (all, ths) end
   end
 end;

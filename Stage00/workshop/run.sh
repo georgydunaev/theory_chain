@@ -11,7 +11,8 @@ base/base_print.ML base/base_trees.ML $here/named_proofs.ML base/base_prover.ML 
 key=$(cat shared/libs/*.ML $files | cksum | cut -d' ' -f1)
 state="$cache/base_$key.state"
 exec 9> "$base/build/poly.lock"
-flock 9
+flock -n 9 || { echo "@@waiting for another Poly process"; flock 9; }
+echo "@@start"
 if [ ! -f "$state" ]; then
   { for f in $files; do echo "val _ = PolyML.use \"$f\";"; done
     echo "val _ = PolyML.SaveState.saveState \"$state.new\";"

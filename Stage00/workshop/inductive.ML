@@ -79,6 +79,32 @@ struct
         val h = eq (node a b c) empty
         val th = D.subst "m!" (eq (use_term code_def [a, b, c]) (v "m!")) (D.assume h) (at [a, b, c] node_is_code)
       in generalise ["a", "b", "c"] (hs @ [h]) (mps (at [a, b, c] code_is_not_falsum) (List.map D.assume hs @ [th])) end
+    (* The numbers in the codes: 0 is the empty class, n + 1 is {n}. {t} is written {s | s = t}, not as the pair
+       {t, t}: a pair contains t twice, so the size of the numbers would double at each step. *)
+    fun next t = class "s!" (eq (v "s!") t)
+    fun tag 0 = empty | tag n = next (tag (n - 1))
+    val next_set =
+      let
+        val (a, y) = (v "a", v "y")
+        val (old, new) = (singleton a, next a)
+        val (h, h') = (mem y old, mem y new)
+        val there = D.impI h (mem_intro (set_by (D.assume h)) new y (BaseTableau.by [] [mem_elim (D.assume h)] (eq y a)))
+        val back = D.impI h' (case old of Abs b => mem_intro (set_by (D.assume h')) old y (BaseTableau.by [] [mem_elim (D.assume h')] (instantiate y b)) | _ => raise BASE "next_set")
+        val same = D.impE (at [old, new] (D.axiom "extensionality")) (D.allI "y" (D.conjI there back))
+      in generalise ["a"] [set a] (D.subst "m!" (set (v "m!")) same (mps (at [a] singleton_set) [D.assume (set a)])) end
+    fun tag_set 0 = empty_is_set
+      | tag_set n = mps (at [tag (n - 1)] next_set) [tag_set (n - 1)]
+    val next_injective =
+      let val (a, b) = (v "a", v "b")
+          val h = eq (next a) (next b)
+          val inside = mem_intro (D.assume (set a)) (next a) a (D.refl a)
+      in generalise ["a", "b"] [set a, h] (mem_elim (D.subst "m!" (mem a (v "m!")) (D.assume h) inside)) end
+    val next_not_empty =
+      let val a = v "a"
+          val h = eq (next a) empty
+          val inside = mem_intro (D.assume (set a)) (next a) a (D.refl a)
+      in generalise ["a"] [set a, h] (mem_elim (D.subst "m!" (mem a (v "m!")) (D.assume h) inside)) end
+
     (* Codes. Var t: the code t itself.
        Formulas: Falsum, To (p, q): (p -> q), Atom i: the propositional letter i, Member (i, j): (i in j),
        Forall (i, p): (all i p). Truth, Neg, Con, Dis: the defined connectives "true", "not", "and", "or".
@@ -240,19 +266,11 @@ struct
     fun code_is_a_set facts u = code_set (name_set facts) u
 
     (* ---- different codes ---- *)
-    val singletons_differ =    (* the tags: {a} = {b} gives a = b, and {a} is not 0 *)
-      let val (a, b) = (v "a", v "b")
-          val h = eq (singleton a) (singleton b)
-      in generalise ["a", "b"] [set a, set b, h]
-           (BaseTableau.by [] [D.assume (set a), at [singleton a, singleton b] eq_mem, D.assume h] (eq a b)) end
-    val singleton_not_empty =
-      let val a = v "a" val h = eq (singleton a) empty
-      in generalise ["a"] [set a, h] (BaseTableau.by [] [D.assume (set a), at [singleton a, empty] eq_mem, D.assume h] Bot) end
     fun tags_differ n m th =     (* th: tag n = tag m, n <> m. Gives falsity *)
       if n = 0 then tags_differ m n (sym th)
-      else if m = 0 then mps (at [tag (n - 1)] singleton_not_empty) [tag_set (n - 1), th]
+      else if m = 0 then mps (at [tag (n - 1)] next_not_empty) [tag_set (n - 1), th]
       else tags_differ (n - 1) (m - 1)
-             (mps (at [tag (n - 1), tag (m - 1)] singletons_differ) [tag_set (n - 1), tag_set (m - 1), th])
+             (mps (at [tag (n - 1), tag (m - 1)] next_injective) [tag_set (n - 1), th])
 
     (* e: code s = code r. known: names of r that have a value, with the equations value = name.
        new: names of r that may still get one. Gives falsity, or the values and the equations left. *)

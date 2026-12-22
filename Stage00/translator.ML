@@ -1,5 +1,5 @@
-(* theory_chain/Stage00/translator.ML: from proofs in BASE to proofs in Stage00. Load after kernel.ML, in the
-   workshop. Untrusted: the result is a value of Kernel.theorem.
+(* theory_chain/Stage00/translator.ML: from proofs in BASE to proofs in Stage00, or in a later stage. Load after
+   kernel.ML, in the workshop. Untrusted: the result is a theorem of the kernel of the stage.
 
    Formulas. BASE has "=", class terms {y | p} and numbers for bound variables; Stage00 has only names.
      s = t          becomes  for all y: y in s if and only if y in t
@@ -9,8 +9,37 @@
    generalisation, axioms, and references to theorems that were proved before. It is translated by
    recursion. A statement without assumptions is proved once; later uses refer to it. *)
 
-structure Translator =
+(* the stage that the proofs are translated to; it has all theorems of Stage00 *)
+signature STAGE =
+sig
+  type theorem
+  val statement : theorem -> Language.formula
+  val stage00 : Kernel.theorem -> theorem
+  val modus_ponens : theorem -> theorem -> theorem
+  val generalisation : Language.variable -> theorem -> theorem
+  (* rules for assumptions, if the stage has them: assume and discharge. Otherwise compile removes the assumptions *)
+  val with_assumptions : ((Language.formula -> theorem) * (Language.formula -> theorem -> theorem)) option
+  val prefix : string                                      (* of the names that are defined *)
+end;
+
+functor TranslatorTo (Stage : STAGE) =
 struct
+  (* the kernel of Stage00, with theorems of the stage *)
+  structure Kernel =
+  struct
+    open Kernel
+    type theorem = Stage.theorem
+    val (statement, modus_ponens, generalisation) = (Stage.statement, Stage.modus_ponens, Stage.generalisation)
+    fun weakening x = Stage.stage00 (Kernel.weakening x)
+    fun frege x = Stage.stage00 (Kernel.frege x)
+    fun double_negation x = Stage.stage00 (Kernel.double_negation x)
+    fun instantiation x = Stage.stage00 (Kernel.instantiation x)
+    fun quantified_implication x = Stage.stage00 (Kernel.quantified_implication x)
+    fun comprehension x = Stage.stage00 (Kernel.comprehension x)
+    fun define x = Stage.stage00 (Kernel.define x)
+    val (extensionality, pairing, empty_set) =
+      (Stage.stage00 Kernel.extensionality, Stage.stage00 Kernel.pairing, Stage.stage00 Kernel.empty_set)
+  end
   structure L = Language
   structure B = BaseLanguage
   structure D = BaseTrees
@@ -209,6 +238,17 @@ struct
   fun look table h = case List.find (fn (q, _) => same q h) table of
       SOME (_, f) => f () | NONE => raise TRANSLATE "compile: an assumption is missing"
 
+  (* in a stage with assumptions: each rule is one step, except that a bound variable gets its name "#n" *)
+  fun compile_with (rules as (assume, discharge)) (a as Proof {hyps = hs, concl = p, term}) =
+    let
+      fun step () = case term of
+          Hyp => tick (assume (form p))
+        | Known f => f ()
+        | Ap (f, x) => mp (compile_with rules x) (compile_with rules f)
+        | Lam (q, b) => tick (discharge (form q) (compile_with rules b))
+        | Gen (x, b) => generalise x (concl b) (compile_with rules b)
+    in if List.null hs then once p step else step () end
+  (* in Stage00 *)
   fun compile (ctx : context) (a as Proof {hyps = hs, concl = p, term}) =
     if List.null hs then
       once p (fn () => case term of
@@ -263,7 +303,9 @@ struct
                        (tick (Kernel.quantified_implication (y, form open_all, form (put y x q))))
               in compose (form g) (form open_all) (form p) th (once (imp open_all p) rename) end
       end
-  fun theorem a = if List.null (hyps a) then compile NONE a else raise TRANSLATE "theorem: assumptions are left"
+  fun theorem a =
+    if List.null (hyps a) then (case Stage.with_assumptions of NONE => compile NONE a | SOME rules => compile_with rules a)
+    else raise TRANSLATE "theorem: assumptions are left"
 
   (* ---- 4. Derived rules ---- *)
   fun allE t a = impE (instance t (concl a)) a
@@ -486,7 +528,7 @@ struct
             val params = List.tabulate (List.length xs, fn n => "p@" ^ Int.toString (n + 1))
             val body = conj (set "p@0") (tr 0 (B.instantiate (B.Free "p@0") (fill q params)))
             val _ = class_count := !class_count + 1
-            val name = "class" ^ Int.toString (!class_count)
+            val name = Stage.prefix ^ "class" ^ Int.toString (!class_count)
             val d = {name = name, params = "p@0" :: params, equivalence = tick (Kernel.define (name, "p@0" :: params, form body))}
           in (Array.update (classes, i, (q, d) :: Array.sub (classes, i)); (d, xs)) end
     end
@@ -750,3 +792,9 @@ struct
   (* the theorem of BASE as a theorem of Stage00 *)
   fun from_base th = (enter_new_origins (); theorem (reference [] (BaseKernel.concl th)))
 end;
+
+structure Translator = TranslatorTo (
+  open Kernel
+  fun stage00 th = th
+  val with_assumptions = NONE
+  val prefix = "");

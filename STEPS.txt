@@ -42,6 +42,7 @@ Start: letters, _|_, (A -> B), three axioms, modus ponens.
      Adds:    "B is provable from the assumptions G"; if B is provable from G and A, then (A -> B) is provable
               from G.
      Theorem: induction over the proof, with these cases: an axiom or an assumption in G, A itself, modus ponens.
+              Stage00/workshop/deduction_propositional.
      Needs:   nothing. No translation of formulas, no substitution.
      Helps:   almost every later proof. Without it even (A -> A) is a small puzzle.
      Note:    removing one assumption makes a proof about three times longer. So many assumptions should first be
@@ -99,8 +100,9 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
 
 2.2  Deduction theorem with quantifiers  [rule]
      Adds:    1.1 for first-order logic.
-     Theorem: as in 1.1, with one more case, generalisation. Condition: no generalisation over a variable that is
-              free in the assumption.
+     Theorem: Stage01/THEOREM.md. Each proved formula has its own list of assumptions, and no variable is generalised
+              that is free in this list. One fixed class of assumptions for the whole proof is not enough: then a
+              theorem without assumptions could not always be used beside an assumption.
      Needs:   1.1 as a model, and "not free". No substitution of its own.
      Helps:   everything below, more than any other step.
 
@@ -217,8 +219,8 @@ equality (2.8, 2.9), class terms (2.10). So these are the features that Stage00 
 6. PROPOSAL: WHERE TO START
 ---------------------------
 
-First 1.1, the deduction theorem for propositional logic. Reasons:
-  - It is the easiest theorem in this file: the formulas are not translated, so we need neither "translation" nor
+The start was 1.1, the deduction theorem for propositional logic, and then 2.2, which gives Stage01. Reasons:
+  - 1.1 is the easiest theorem in this file: the formulas are not translated, so we need neither "translation" nor
     "exactly one translation". There are no variables.
   - It is used by more later steps than any other.
 
