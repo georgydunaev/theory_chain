@@ -58,6 +58,6 @@ struct
       (translate facts (Same (i, j)) (same_elements (z, i, j)))
     val _ = theorem "an equation is not left as it is"
       (let val h = tr (code (Same (i, j))) (code (Same (i, j)))
-       in D.impI h (cases Tr [] [Same (i, j), Same (i, j)] facts (D.assume h) Bot (fn _ => fn _ => fn _ => raise BASE "possible")) end)
+       in D.impI h (cases Tr [] [Same (i, j), Same (i, j)] (D.assume z_in_w2 :: facts) (D.assume h) Bot (fn _ => fn _ => fn _ => raise BASE "possible")) end)
   end
 end;

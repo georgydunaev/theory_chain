@@ -14,7 +14,10 @@ struct
     fun gen x (th, xs) = (K.gen x th, xs)
     fun inst_term x t (th, xs) = (K.inst_term x t th, xs)
     fun inst_meta m ps p (th, xs) = (K.inst_meta m ps p th, xs)
+    (* a theorem that counts as one principle, under its own name *)
+    fun principle name ((th, _) : thm) : thm = (th, [name])
+    val principles = ["pairing", "empty_set"]
     fun axioms_of ((_, xs) : thm) =
-      List.filter (fn n => List.exists (fn m => m = n) xs) (List.map #1 (BaseLanguage.logic_axioms @ BaseLanguage.axioms))
+      List.filter (fn n => List.exists (fn m => m = n) xs) (List.map #1 (BaseLanguage.logic_axioms @ BaseLanguage.axioms) @ principles)
   end
 end;
