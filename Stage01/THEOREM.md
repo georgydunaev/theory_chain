@@ -66,6 +66,8 @@ codes. Everything is in `../Stage00/workshop/deduction/`:
 - `logic.ML`: the coded definitions. Read this file: no kernel can check that it says what this page says.
 - `theorem.ML`: `exists_...`: the classes in the definitions exist. `implication_exists`: `(Γ ⇒ φ)` exists for all Γ and φ.
   `stage01_to_stage00`: the theorem. `nothing_new`: the corollary.
+  About `φ[y/x]` in axiom 4: `substitution_exists` and `substitution_unique`: it exists and is unique, also where y is
+  not free for x. `not_free_unchanged`: if x is not free in φ, then y is free for x in φ, and `φ[y/x]` is φ.
 - `examples.ML`: small cases that test the definitions.
 
 The coded logic has no defined names, although the kernels have them. For them the theorem says nothing by itself; but

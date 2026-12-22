@@ -199,5 +199,120 @@ struct
       let val h = Meta ("Sq", [code Nil, code xx])
           val fx = mps (at [code Nil, v "x"] provable_is_formula) [D.assume h]
       in generalise ["x"] [h] (mps (at [code Nil, v "x", v "x"] stage01_to_stage00) [D.assume h, im_nil [fx] xx]) end)
+
+    (* ---- the invariants of Ff and Su. The theorems above do not need them: they pass the axioms on unread ---- *)
+    val j = v "j"
+    val variables = [mem j w, mem i w]
+    fun ff x = Meta ("Ff", [j, i, code x])
+    fun su x y = Meta ("Su", [j, i, code x, code y])
+    val become = becomes (j, i)
+    fun either c goal yes no =      (* c or not c *)
+      let val other = D.assume (neg goal)
+      in D.raa goal (D.impE other (no (discharge c (fn h => D.impE other (yes h))))) end
+    (* k gets the variable a[j/i], that it is in w, and that a becomes it *)
+    fun new_name facts a goal k =
+      either (eq a i) goal
+        (fn h => k (j, find_fact facts (mem j w), ground [h, D.refl j] (become a j)))
+        (fn h => k (a, find_fact facts (mem a w), ground [h, D.refl a] (become a a)))
+    (* (all k p)[j/i] is (all k p), if k is i *)
+    fun su_bound facts k x e =
+      rewrite "m!" (su (Forall (v "m!", x)) (Forall (v "m!", x))) (sym e)
+        (mps (use_rule Su "bound" [j, i] [code x]) (List.map (find_fact facts) variables @ [form Fm facts x]))
+    fun su_forall facts k (x, x2) h th =
+      mps (use_rule Su "forall" [j, i] [k, code x, code x2])
+        (List.map (find_fact facts) (variables @ [mem k w]) @ [h, form Fm facts x, form Fm facts x2, th])
+
+    val substitution_is_formula = lemma (D.allI "j" (D.allI "i" (induct Su [j, i]
+      (fn [x, y] => conj (Meta ("Fm", [x])) (Meta ("Fm", [y])) | _ => raise Empty) (fn name => fn facts => fn _ =>
+        case #args (put_rule [("j", j), ("i", i)] (find_rule Su name)) of
+          [x, y] => D.conjI (form Fm facts x) (form Fm facts y) | _ => raise Empty))))
+    fun learn_su th facts = case D.concl th of
+        Meta (_, ts) => th :: parts (mps (at ts substitution_is_formula) [th]) @ facts | _ => raise Empty
+
+    val substitution_exists = lemma (D.allI "j" (D.allI "i" (generalise [] variables (by_induction Fm
+      (fn [x] => ex "y'" (su x y') | _ => raise Empty)
+      (fn name => fn [x] => (fn facts => fn hyps =>
+        let
+          val facts = List.map D.assume variables @ facts
+          val goal = ex "y'" (su x y')
+          fun give y th = D.exI "y'" (su x y') (code y) th
+          val at_variables = List.map (find_fact facts) variables
+        in case (name, hyps) of
+             ("falsum", _) => give Falsum (mps (use_rule Su "falsum" [j, i] []) at_variables)
+           | ("member", _) =>
+               let val (a, b) = (v "i1", v "j1")
+               in new_name facts a goal (fn (a2, wa, ha) => new_name facts b goal (fn (b2, wb, hb) =>
+                    give (Member (a2, b2)) (mps (use_rule Su "member" [j, i] [a, b, a2, b2])
+                      (at_variables @ List.map (find_fact facts) [mem a w, mem b w] @ [wa, wb, ha, hb])))) end
+           | ("to", [hp, hq]) => obtain hp (fn (p2, h1) => obtain hq (fn (q2, h2) =>
+               let val facts = learn_su h1 (learn_su h2 facts)
+                   val us = [p, q, Var p2, Var q2]
+               in give (To (Var p2, Var q2)) (mps (use_rule Su "to" [j, i] (List.map code us))
+                    (at_variables @ List.map (form Fm facts) us @ [h1, h2])) end))
+           | (_, [hp]) => either (eq (v "i1") i) goal
+               (fn e => give x (su_bound facts (v "i1") p e))
+               (fn h => obtain hp (fn (p2, h1) => give (Forall (v "i1", Var p2)) (su_forall (learn_su h1 facts) (v "i1") (p, Var p2) h h1)))
+           | _ => raise Empty
+        end) | _ => raise Empty)))))
+
+    val substitution_unique = lemma (D.allI "j" (D.allI "i" (induct Su [j, i]
+      (fn [x, y] => all "z'" (Imp (Meta ("Su", [j, i, x, v "z'"]), eq y (v "z'"))) | _ => raise Empty)
+      (fn name => fn facts => fn hyps =>
+        let
+          val (x, y) = case #args (find_rule Su name) of [x, y] => (x, y) | _ => raise Empty
+          val z = v "z'"
+          val goal = eq (code y) z
+        in D.allI "z'" (discharge (su x (Var z)) (fn h => cases Su [j, i] [x, Var z] facts h goal (fn found => fn prems => fn left =>
+             if name = "bound" andalso found = "forall" then absurd goal (D.impE (find_fact prems (differ i i)) (D.refl i))
+             else if name = "forall" andalso found = "bound" then
+               (case left of (_, _, e) :: _ => absurd goal (D.impE (find_fact facts (differ (v "k1") i)) e) | [] => raise BASE "unique")
+             else
+               let
+                 val (_, result, e) = List.last left
+                 (* the names in y that are equal to those in the result *)
+                 val eqs = case (name, y, result) of
+                     ("member", Member (a2, b2), Member (a3, b3)) => List.map (fn (a, a2, a3) =>
+                       ground [find_fact facts (become a a2), find_fact prems (become a a3)] (eq a2 a3)) [(v "a1", a2, a3), (v "b1", b2, b3)]
+                   | _ => List.map (fn h => case D.concl h of
+                         All (Imp (Meta (_, [_, _, u, _]), _)) =>
+                           let val th = valOf (List.find (fn th => case D.concl th of Meta ("Su", [_, _, u', _]) => u = u' | _ => false) prems)
+                           in case D.concl th of Meta (_, [_, _, _, c]) => mps (at [c] h) [th] | _ => raise Empty end
+                       | _ => raise Empty) hyps
+                 val same = with_equations eqs (eq (code y) (code result)) (fn Eq (a, _) => D.refl a | _ => raise Empty)
+               in D.subst "m!" (eq (code y) (v "m!")) (sym e) same end))) end))))
+
+    val not_free_unchanged = lemma (D.allI "j" (D.allI "i" (induct Nf [i]
+      (fn [x] => Imp (mem j w, conj (Meta ("Ff", [j, i, x])) (Meta ("Su", [j, i, x, x]))) | _ => raise Empty)
+      (fn name => fn facts => fn hyps =>
+        let val x = case #args (find_rule Nf name) of [x] => x | _ => raise Empty
+        in discharge (mem j w) (fn hj =>
+          let
+            val facts = hj :: facts
+            val at_variables = List.map (find_fact facts) variables
+            val hyps = List.map (fn h => D.impE h hj) hyps
+            fun absent k u none = mps (use_rule Ff "absent" [j, i] [k, code u]) (at_variables @ [find_fact facts (mem k w), form Fm facts u, none])
+          in case (name, hyps) of
+               ("falsum", _) => D.conjI (mps (use_rule Ff "falsum" [j, i] []) at_variables) (mps (use_rule Su "falsum" [j, i] []) at_variables)
+             | ("member", _) =>
+                 let
+                   val (a, b) = (v "i1", v "j1")
+                   val in_w = List.map (find_fact facts) [mem a w, mem b w]
+                   fun stays a = ground [find_fact facts (differ a i), D.refl a] (become a a)
+                 in D.conjI (mps (use_rule Ff "member" [j, i] [a, b]) (at_variables @ in_w))
+                      (mps (use_rule Su "member" [j, i] [a, b, a, b]) (at_variables @ in_w @ in_w @ [stays a, stays b])) end
+             | ("to", [hp, hq]) =>
+                 let val fs = List.map (form Fm facts) [p, q]
+                 in D.conjI (mps (use_rule Ff "to" [j, i] [code p, code q]) (at_variables @ fs @ [D.conjE1 hp, D.conjE1 hq]))
+                      (mps (use_rule Su "to" [j, i] (List.map code [p, q, p, q])) (at_variables @ fs @ fs @ [D.conjE2 hp, D.conjE2 hq])) end
+             | ("bound", _) =>
+                 D.conjI (absent i p (mps (use_rule Nf "bound" [i] [code p]) [find_fact facts (mem i w), form Fm facts p]))
+                   (su_bound facts i p (D.refl i))
+             | (_, [hp]) =>
+                 let val k = v "i1"
+                     val none = mps (use_rule Nf "forall" [i] [k, code p])
+                       [find_fact facts (mem i w), find_fact facts (mem k w), form Fm facts p, find_fact facts (not_free i p)]
+                 in D.conjI (absent k p none) (either (eq k i) (su x x) (su_bound facts k p) (fn h => su_forall facts k (p, p) h (D.conjE2 hp))) end
+             | _ => raise Empty
+          end) end))))
   end
 end;

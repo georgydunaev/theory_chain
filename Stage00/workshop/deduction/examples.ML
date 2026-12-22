@@ -35,6 +35,11 @@ struct
     val identity = mps (use_rule Sq "discharge" [] [code Nil, code a, code a]) [ls Nil, fm a, fm a, a_from_a]
     val all_aa = Forall (i, aa)
     val generalised = mps (use_rule Sq "gen" [] [code Nil, i, code aa]) [ls Nil, known (mem i w), fm aa, i_free_in_none [], identity]
+    fun ff x = Meta ("Ff", [j, i, code x])
+    fun su x y = Meta ("Su", [j, i, code x, code y])
+    val ff_a = mps (use_rule Ff "member" [j, i] [i, j]) (List.map known [mem j w, mem i w, mem i w, mem j w])
+    val su_a = mps (use_rule Su "member" [j, i] [i, j, j, j]) (List.map known [mem j w, mem i w, mem i w, mem j w, mem j w, mem j w] @
+      [ground [D.refl i, D.refl j] (becomes (j, i) i j), ground [known (differ j i), D.refl j] (becomes (j, i) j j)])
     val nil_in_one = D.allI "x'" (discharge (occurs_in x' Nil) (fn h => nothing_in_nil x' h (occurs_in x' one)))
 
     val all = [
@@ -60,14 +65,24 @@ struct
             (fn _ => fn _ => fn left => case left of        (* c = (a -> c) *)
                [(s, r, e)] => (case solve facts [] (s, r, e) ([], []) of Clash bot => bot | _ => raise BASE "possible")
              | _ => raise BASE "possible"))),
-      (* j is not free for i in (all j (i in j)): no y is the result of the substitution *)
-      theorem "FFI refuses a capture" (all "y" (neg (Meta ("Sf", [j, i, code (Forall (j, a)), v "y"]))))
-        (D.allI "y" (discharge (Meta ("Sf", [j, i, code (Forall (j, a)), v "y"])) (fn h =>
-          cases Sf [j, i] [Forall (j, a), Var (v "y")] facts h Bot (fn name => fn prems => fn _ =>
-            if name <> "none" then D.impE (find_fact prems (differ j j)) (D.refl j)
-            else cases Nf [i] [Forall (j, a)] facts (find_fact prems (not_free i (Forall (j, a)))) Bot (fn name => fn prems => fn left =>
-              if name = "bound" then (case left of (_, _, e) :: _ => D.impE (known (differ j i)) e | [] => raise BASE "example")
-              else i_in j (find_fact prems (not_free i a)))))))]
+      (* j is not free for i in (all j (i in j)) *)
+      impossible "FFI refuses a capture" (ff (Forall (j, a)))
+        (fn h => cases Ff [j, i] [Forall (j, a)] facts h Bot (fn name => fn prems => fn _ =>
+          if name = "forall" then D.impE (find_fact prems (differ j j)) (D.refl j)
+          else cases Nf [i] [Forall (j, a)] facts (find_fact prems (not_free i (Forall (j, a)))) Bot (fn name => fn prems => fn left =>
+            if name = "bound" then (case left of (_, _, e) :: _ => D.impE (known (differ j i)) e | [] => raise BASE "example")
+            else i_in j (find_fact prems (not_free i a))))),
+      theorem "FFI allows another quantifier: j is free for i in (all k (i in j))" (ff (Forall (k, a)))
+        (mps (use_rule Ff "forall" [j, i] [k, code a]) [known (mem j w), known (mem i w), known (mem k w), known (differ k j), fm a, ff_a]),
+      theorem "substitution replaces a free variable: (i in j)[j/i] is (j in j)" (su a (Member (j, j))) su_a,
+      impossible "substitution replaces a free variable: (i in j)[j/i] is not (i in j)" (su a a)
+        (fn h => cases Su [j, i] [a, a] facts h Bot (fn _ => fn prems => fn _ =>
+          ground [find_fact prems (becomes (j, i) i i), known (differ i j), D.refl i] Bot)),
+      theorem "substitution keeps a bound variable: (all i (i in j))[j/i] is (all i (i in j))" (su (Forall (i, a)) (Forall (i, a)))
+        (mps (use_rule Su "bound" [j, i] [code a]) [known (mem j w), known (mem i w), fm a]),
+      theorem "substitution does not exclude a capture: (all j (i in j))[j/i] is (all j (j in j))" (su (Forall (j, a)) (Forall (j, Member (j, j))))
+        (mps (use_rule Su "forall" [j, i] [j, code a, code (Member (j, j))])
+          [known (mem j w), known (mem i w), known (mem j w), known (differ j i), fm a, fm (Member (j, j)), su_a])]
   in
     val _ = Definitions.examples ["i", "j", "k"] hs all
   end
