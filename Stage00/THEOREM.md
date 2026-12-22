@@ -47,11 +47,11 @@ The logic is classical. In intuitionistic logic the formulas in the table for `â
 
 Stage00 speaks about sets, not about formulas. Each formula is modelled by a set, its code, and "is a formula", "is
 the translation of", "is provable" by classes of codes, the least ones that satisfy the clauses in
-`workshop/logic.ML`. The theorems, in `workshop/first_theorem.ML`:
+`workshop/connectives/logic.ML`. The theorems, in `workshop/connectives/theorem.ML`:
 
 - `exists_...`: these classes exist. Without this the other theorems could be about nothing.
 - `translation_exists`, `translation_unique`: each formula has exactly one translation.
 - `translated_theorem`: the theorem. `nothing_new`: the corollary.
 
 What the kernel of Stage00 cannot check: that the clauses say what is written above. For that read
-`workshop/logic.ML`; `workshop/examples.ML` tests it on small formulas.
+`workshop/connectives/logic.ML`; `workshop/connectives/examples.ML` tests it on small formulas.

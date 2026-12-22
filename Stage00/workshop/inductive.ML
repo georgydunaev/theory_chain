@@ -1,4 +1,4 @@
-(* theory_chain/Stage00/workshop/inductive.ML: inductively defined relations between coded formulas,
+(* theory_chain/Stage00/workshop/inductive.ML: inductively defined relations between codes,
    proved about in BASE. Load after set_theory_prover/program/base/base_inference.ML.
    Untrusted: every theorem is checked by the kernel of BASE.
 
@@ -79,30 +79,35 @@ struct
         val h = eq (node a b c) empty
         val th = D.subst "m!" (eq (use_term code_def [a, b, c]) (v "m!")) (D.assume h) (at [a, b, c] node_is_code)
       in generalise ["a", "b", "c"] (hs @ [h]) (mps (at [a, b, c] code_is_not_falsum) (List.map D.assume hs @ [th])) end
-    (* Codes of propositional formulas. Var t: the code t itself. Atom i: the letter with the code i.
-       Neg, Con, Dis, Truth: the defined connectives "not", "and", "or" and "true".
+    (* Codes. Var t: the code t itself.
+       Formulas: Falsum, To (p, q): (p -> q), Atom i: the propositional letter i, Member (i, j): (i in j),
+       Forall (i, p): (all i p). Truth, Neg, Con, Dis: the defined connectives "true", "not", "and", "or".
+       Lists: Nil, Cons (a, l): the list l with a in front.
+       Each compound code is a node with a number and two parts; shape and unshape are the only table of them.
        From here on "code" is this one, not that of base_inference.ML. *)
     datatype code = Var of term | Falsum | Atom of term | To of code * code
       | Truth | Neg of code | Con of code * code | Dis of code * code
+      | Member of term * term | Forall of term * code | Nil | Cons of code * code
     fun Not p = To (p, Falsum)                (* (p -> _|_), without the connective Neg *)
-    fun code u =
+    datatype shape = Name of term | Zero | Node of int * code * code
+    fun shape u =
       case u of
-        Var t => t | Falsum => empty
-      | To (p, q) => node (tag 0) (code p) (code q)
-      | Truth => node (tag 1) empty empty
-      | Neg p => node (tag 2) (code p) empty
-      | Con (p, q) => node (tag 3) (code p) (code q)
-      | Dis (p, q) => node (tag 4) (code p) (code q)
-      | Atom i => node (tag 5) i empty
+        Var t => Name t | Falsum => Zero | To (p, q) => Node (0, p, q) | Truth => Node (1, Falsum, Falsum)
+      | Neg p => Node (2, p, Falsum) | Con (p, q) => Node (3, p, q) | Dis (p, q) => Node (4, p, q)
+      | Atom i => Node (5, Var i, Falsum) | Forall (i, p) => Node (6, Var i, p) | Member (i, j) => Node (7, Var i, Var j)
+      | Nil => Node (8, Falsum, Falsum) | Cons (a, l) => Node (9, a, l)
+    fun code u = case shape u of Name t => t | Zero => empty | Node (n, a, b) => node (tag n) (code a) (code b)
+    fun unshape (n, a, b) =
+      case n of
+        0 => To (a, b) | 1 => Truth | 2 => Neg a | 3 => Con (a, b) | 4 => Dis (a, b) | 5 => Atom (code a)
+      | 6 => Forall (code a, b) | 7 => Member (code a, code b) | 8 => Nil | 9 => Cons (a, b) | _ => raise BASE "unshape"
+    (* f t for each Var t *)
+    fun replace f u = case shape u of Name t => f t | Zero => Falsum | Node (n, a, b) => unshape (n, replace f a, replace f b)
+    fun map_code f = replace (Var o f)
     fun code_set sets_of u =
-      let
-        fun mk n p q = mps (at [tag n, code p, code q] node_set) [tag_set n, go p, go q]
-        and go u =
-          case u of
-            Var t => sets_of t | Falsum => empty_is_set
-          | To (p, q) => mk 0 p q | Truth => mk 1 Falsum Falsum | Neg p => mk 2 p Falsum
-          | Con (p, q) => mk 3 p q | Dis (p, q) => mk 4 p q | Atom i => mk 5 (Var i) Falsum
-      in go u end
+      case shape u of
+        Name t => sets_of t | Zero => empty_is_set
+      | Node (n, a, b) => mps (at [tag n, code a, code b] node_set) [tag_set n, code_set sets_of a, code_set sets_of b]
 
     (* premises: Rec us, the relation itself holds for us (with the same parameters); Cond p *)
     datatype prem = Rec of code list | Cond of form
@@ -113,11 +118,6 @@ struct
     fun fresh_name x = (counter := !counter + 1; x ^ "_" ^ Int.toString (!counter))
     fun holds (r : relation) ps ts = Meta (#meta r, ps @ ts)
     fun names xs = List.map v xs
-    fun map_code f u =
-      case u of
-        Var t => Var (f t) | Falsum => Falsum | Truth => Truth | Atom i => Atom (f i)
-      | To (p, q) => To (map_code f p, map_code f q) | Neg p => Neg (map_code f p)
-      | Con (p, q) => Con (map_code f p, map_code f q) | Dis (p, q) => Dis (map_code f p, map_code f q)
     fun rule_form q ({vars, prems, args, ...} : rule) =
       alls vars (imps (List.map (fn Rec us => q (List.map code us) | Cond p => p) prems) (q (List.map code args)))
     fun put_rule pairs ({name, vars, prems, args} : rule) : rule =
@@ -131,11 +131,11 @@ struct
     fun rule_fact (r : relation) name = alls (#params r) (rule_form (holds r (names (#params r))) (find_rule r name))
     fun use_rule r name ps ts = at (ps @ ts) (D.assume (rule_fact r name))
 
-    (* the class of the codes of propositional letters stays the same through all proofs *)
-    val globals = ["w"]
+    (* the names of classes that stay the same through all proofs; each theorem sets them in its logic.ML *)
+    val globals : string list ref = ref []
     fun free_names p =
       let val found = ref []
-          val _ = all_terms (fn _ => fn Free x => (if List.exists (fn y => y = x) (!found @ globals) then ()
+          val _ = all_terms (fn _ => fn Free x => (if List.exists (fn y => y = x) (!found @ !globals) then ()
                                                    else found := !found @ [x]; true) | _ => true) 0 p
       in !found end
 
@@ -212,6 +212,10 @@ struct
     fun sym th = let val (a, b) = sides th in D.subst "m!" (eq (v "m!") a) th (D.refl a) end
     (* p with the name x; e: a = b, th: p[a]. Gives p[b] *)
     fun rewrite x p e th = D.subst x p e th
+    fun discharge p f = D.impI p (f (D.assume p))
+    fun has facts p = List.exists (fn th => D.concl th = p) facts
+    fun find_fact facts p =
+      case List.find (fn th => D.concl th = p) facts of SOME th => th | NONE => raise BASE "find_fact"
     fun absurd goal bot = D.raa goal bot
     (* To prove goal, prove it with s for the name x, for each equation x = s. *)
     fun with_equations [] goal prove = prove goal
@@ -222,7 +226,7 @@ struct
           in rewrite x goal (sym e) th end
 
     (* ---- sets: which names are sets follows from the facts ---- *)
-    val formula_metas = ["Fm", "Gm"]
+    (* A relation with one argument and no parameter is a class of sets. *)
     fun sets_hyp m = all "x" (Imp (Meta (m, [v "x"]), set (v "x")))
     fun name_set facts t =
       let
@@ -230,8 +234,7 @@ struct
           | try (th :: rest) =
               case D.concl th of
                 In (s, _) => if s = t then set_by th else try rest
-              | Meta (m, [s]) => if s = t andalso List.exists (fn n => n = m) formula_metas
-                                 then D.impE (D.allE t (D.assume (sets_hyp m))) th else try rest
+              | Meta (m, [s]) => if s = t then D.impE (D.allE t (D.assume (sets_hyp m))) th else try rest
               | _ => try rest
       in try facts end
     fun code_is_a_set facts u = code_set (name_set facts) u
@@ -250,12 +253,6 @@ struct
       else if m = 0 then mps (at [tag (n - 1)] singleton_not_empty) [tag_set (n - 1), th]
       else tags_differ (n - 1) (m - 1)
              (mps (at [tag (n - 1), tag (m - 1)] singletons_differ) [tag_set (n - 1), tag_set (m - 1), th])
-    datatype shape = Name of term | Zero | Node of int * code * code
-    fun shape u =
-      case u of
-        Var t => Name t | Falsum => Zero | To (p, q) => Node (0, p, q) | Truth => Node (1, Falsum, Falsum)
-      | Neg p => Node (2, p, Falsum) | Con (p, q) => Node (3, p, q) | Dis (p, q) => Node (4, p, q)
-      | Atom i => Node (5, Var i, Falsum)
 
     (* e: code s = code r. known: names of r that have a value, with the equations value = name.
        new: names of r that may still get one. Gives falsity, or the values and the equations left. *)
@@ -373,13 +370,10 @@ struct
                       val pairs = List.map (fn (x, s, _) => (x, code s)) values
                       fun put_values th = List.foldl (fn ((x, _, e), th) =>
                         if occurs x (D.concl th) then rewrite x (D.concl th) (sym e) th else th) th values
-                      fun put_code u = map_code (subst_term pairs) u
                       (* a formula variable of a clause stands as Var; its value may be a compound code *)
-                      fun put_u u = case u of
-                          Var (Free x) => (case List.find (fn (y, _, _) => y = x) values of SOME (_, s, _) => s | NONE => u)
-                        | To (p, q) => To (put_u p, put_u q) | Neg p => Neg (put_u p)
-                        | Con (p, q) => Con (put_u p, put_u q) | Dis (p, q) => Dis (put_u p, put_u q)
-                        | _ => put_code u
+                      val put_u = replace (fn t => case t of
+                          Free x => (case List.find (fn (y, _, _) => y = x) values of SOME (_, s, _) => s | NONE => Var t)
+                        | _ => Var (subst_term pairs t))
                     in k (#name c0) (List.map put_values prems)
                          (List.map (fn (s, res, e) => (s, put_u res, put_values e)) left) end
               end
@@ -390,5 +384,34 @@ struct
               elim (D.impE th (D.impI d (D.impE (D.assume (neg goal)) g))) rest
           | elim _ [] = raise BASE "cases"
       in case parts of [_] => elim th parts | _ => D.raa goal (D.impE (D.assume (neg goal)) (elim th parts)) end
+
+    (* ---- r holds for the compound code u: by the clause for its outermost sign, and so on down to the names ----
+       r has one argument and no parameter. facts: what is known about the names in u, and the conditions. *)
+    fun form (r : relation) facts u =
+      let
+        val goal = holds r [] [code u]
+        fun match (pattern, u) found =
+          case (shape pattern, shape u, found) of
+            (_, _, NONE) => NONE
+          | (Name (Free x), _, SOME pairs) => SOME ((x, u) :: pairs)
+          | (Zero, Zero, _) => found
+          | (Node (n, a, b), Node (m, c, d), _) => if n = m then match (b, d) (match (a, c) found) else NONE
+          | _ => NONE
+        fun first [] = raise BASE ("form: nothing known, " ^ #meta r)
+          | first ((c : rule) :: rest) =
+              (case match (hd (#args c), u) (SOME []) of
+                 NONE => first rest
+               | SOME found =>
+                   let
+                     val values = List.map (fn x => case List.find (fn (y, _) => x = y) found of
+                         SOME (_, u) => u | NONE => raise BASE "form: a variable of the clause") (#vars c)
+                     val {prems, ...} = put_rule (ListPair.zip (#vars c, List.map code values)) {name = #name c, vars = [], prems = List.filter (fn Cond _ => true | _ => false) (#prems c), args = []}
+                     fun value (Var (Free x)) = #2 (Option.valOf (List.find (fn (y, _) => x = y) found))
+                       | value _ = raise BASE "form: a premise"
+                     fun prove (Rec us :: more) conds = form r facts (value (hd us)) :: prove more conds
+                       | prove (Cond _ :: more) (Cond p :: conds) = find_fact facts p :: prove more conds
+                       | prove _ _ = []
+                   in mps (use_rule r (#name c) [] (List.map code values)) (prove (#prems c) prems) end)
+      in if has facts goal then find_fact facts goal else first (#rules r) end
   end
 end;

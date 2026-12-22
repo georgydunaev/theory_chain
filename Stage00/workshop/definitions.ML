@@ -1,19 +1,21 @@
-(* theory_chain/Stage00/workshop/definitions.ML: each relation of logic.ML becomes a class, given by two
+(* theory_chain/Stage00/workshop/definitions.ML: each relation of a theorem becomes a class, given by two
    statements: it is closed under the clauses (closed), and every class that is closed under them
-   contains it (least). Load after main_theorem.ML. Untrusted.
+   contains it (least). Load after inductive.ML. Untrusted.
 
    The classes stay names in the theorems: nothing is unfolded, so the statements stay short and contain
    no class terms except codes. exists_theorem proves that such classes exist: without it the
    theorems could be about nothing. *)
-structure Definitions =
+functor DefinitionsOf (
+  (* in this order: each uses only those before it *)
+  val relations : Inductive.relation list
+  (* what the theorems assume about the fixed names *)
+  val conditions : BaseLanguage.form list) =
 struct
   local
-    open BaseLanguage BasePairs BaseInference Inductive Logic Translation
+    open BaseLanguage BasePairs BaseInference Inductive
     structure D = BaseTrees
     structure K = BaseKernel
   in
-    (* in this order: each uses only those before it *)
-    val relations = [Fm, Gm, Tr, Pe, Pm]
     fun class_name (r : relation) = "class" ^ #meta r
     fun tuple [a] = a | tuple (a :: ts) = pair a (tuple ts) | tuple [] = raise BASE "tuple"
     (* R (a, b, ...): the parts are sets, and the tuple is in the class c *)
@@ -197,7 +199,7 @@ struct
                 | first ((r : relation, c : rule) :: more) = if rule_fact r (#name c) = h then SOME (prove_rule r c) else first more
           in first (List.concat (List.map (fn r => List.map (fn c => (r, c)) (#rules r)) relations)) end
         fun sets_proof h =
-          case List.find (fn r : relation => sets_hyp (#meta r) = h) [Fm, Gm] of
+          case List.find (fn r : relation => sets_hyp (#meta r) = h) relations of
             NONE => NONE
           | SOME r => let val p = mem (v "x") (v (class_name r)) in SOME (D.allI "x" (D.impI p (set_by (D.assume p)))) end
         fun find_proof h =
@@ -217,5 +219,20 @@ struct
                   val th = mps (D.of_thm (close s)) (List.map D.assume (D.hyps s))
               in (proved := (h, th) :: !proved; th) end
       in mps (mps main (List.map proof_of hs)) (List.map (D.assume o define) keep) end
+
+    (* ---- the theorems for the user: closed theorems of the kernel of BASE ---- *)
+    fun closed_theorem name hs th =
+      let
+        val th = D.theorem (generalise (free_names (List.foldr Imp (D.concl th) hs) @ !globals) hs th)
+        val p = BaseKernel.concl th
+      in if meta_free p andalso only_names [] p then (print ("\n@@BASE kernel theorem " ^ name ^ ", closed\n"); (name, th))
+         else raise BASE (name ^ " is not closed") end
+    val definitions = List.concat (List.map (fn r => [closed (v (class_name r)) r, least (v (class_name r)) r]) relations)
+    fun about_the_classes (name, th) = closed_theorem name (definitions @ List.map define conditions) (conclude conditions th)
+    fun existence () = List.map (fn r => closed_theorem ("exists_" ^ #meta r) [] (exists_theorem r)) relations
+    (* a small statement with the names xs and the hypotheses hs, that tests the coded definitions *)
+    fun example xs hs (name, goal, th) =
+      if D.concl th <> goal then raise BASE ("example: another statement, " ^ name) else
+      (ignore (conclude conditions (lemma (generalise xs hs th))); print ("\n@@example " ^ name ^ "\n"))
   end
 end;

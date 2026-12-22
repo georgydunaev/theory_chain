@@ -1,16 +1,14 @@
-(* theory_chain/Stage00/workshop/examples.ML: small cases that test the coded definitions. Load after
-   first_theorem.ML. a and b are codes of propositional letters. *)
+(* theory_chain/Stage00/workshop/connectives/examples.ML: small cases that test the coded definitions. Load after
+   theorem.ML. a and b are codes of propositional letters. *)
 structure Examples =
 struct
   local
-    open BaseLanguage BasePairs BaseInference Inductive Logic Translation
+    open BaseLanguage BasePairs BaseInference Inductive Logic Proof
     structure D = BaseTrees
     val hs = [mem (v "a") w, mem (v "b") w]
     val facts = List.map D.assume hs
     val (a, b) = (Atom (v "a"), Atom (v "b"))
-    fun theorem name goal th =
-      if D.concl th <> goal then raise BASE ("example: another statement, " ^ name) else
-      (ignore (Definitions.conclude [] (lemma (generalise ["a", "b"] hs th))); print ("\n@@example " ^ name ^ "\n"))
+    fun theorem name goal th = Definitions.example ["a", "b"] hs (name, goal, th)
     fun becomes name u u2 = theorem name (tr (code u) (code u2)) (translate [] facts u)
     fun not_becomes name u u2 =
       let val h = tr (code u) (code u2)

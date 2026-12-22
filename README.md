@@ -8,8 +8,9 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 - `Stage00/kernel.ML`: the kernel of Stage00: logic, four axioms of set theory, definitions as abbreviations.
   Only this file must be trusted. `Stage00/kernel_test.ML`: its tests.
 - `Stage00/translator.ML`: turns proofs in BASE into proofs in Stage00, by recursion. It need not be trusted.
-- `Stage00/workshop/`: the theorem, proved in BASE (`/botworkspace/set_theory_prover/program/base/`). BASE is only
-  a workshop: a theorem counts when the kernel of Stage00 accepts it.
+- `Stage00/workshop/`: the theorems, proved in BASE (`/botworkspace/set_theory_prover/program/base/`). BASE is only
+  a workshop: a theorem counts when the kernel of Stage00 accepts it. Each theorem has a folder with the coded
+  definitions (`logic.ML`, read this first), the proof, the list of theorems and examples. The other files are tools.
 - `Stage00_equality_first_stopped/`: earlier work on a first theorem about `=`, with its own copy of the tools.
 
 ## Check
@@ -19,5 +20,4 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 
     cd workshop
     ./run.sh inductive.ML ../kernel.ML axioms_in_base.ML            # the axioms of Stage00 are theorems of BASE
-    ./run.sh inductive.ML logic.ML translation.ML definitions.ML first_theorem.ML examples.ML \
-             ../kernel.ML ../translator.ML to_stage00.ML translate_first_theorem.ML       # the theorem
+    ./check.sh connectives                                          # the theorem in this folder

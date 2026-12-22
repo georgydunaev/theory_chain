@@ -1,36 +1,15 @@
-(* theory_chain/Stage00/workshop/translation.ML: every proof with the defined connectives gives a proof
+(* theory_chain/Stage00/workshop/connectives/proof.ML: every proof with the defined connectives gives a proof
    without them. Load after logic.ML. Untrusted: BASE checks each theorem. *)
-structure Translation =
+structure Proof =
 struct
   local
     open BaseLanguage BasePairs BaseInference Inductive Logic
     structure D = BaseTrees
     val (x, y) = (v "x", v "y")
   in
-    fun find_fact facts p =
-      case List.find (fn th => D.concl th = p) facts of SOME th => th | NONE => raise BASE "find_fact"
-    fun has facts p = List.exists (fn th => D.concl th = p) facts
-    fun discharge p f = D.impI p (f (D.assume p))
     fun tr a b = Meta ("Tr", [a, b])
     fun pm a = Meta ("Pm", [a])
 
-    (* ---- builders: a relation for a compound code, from facts about its names ---- *)
-    fun form (r : relation) facts u =
-      let
-        val goal = holds r [] [code u]
-        fun two name p q = mps (use_rule r name [] [code p, code q]) [form r facts p, form r facts q]
-      in
-        if has facts goal then find_fact facts goal else
-        case u of
-          Var _ => raise BASE ("form: nothing known, " ^ #meta r)
-        | Falsum => use_rule r "falsum" [] []
-        | Atom i => mps (use_rule r "atom" [] [i]) [find_fact facts (mem i w)]
-        | To (p, q) => two "to" p q
-        | Truth => use_rule r "truth" [] []
-        | Neg p => mps (use_rule r "neg" [] [code p]) [form r facts p]
-        | Con (p, q) => two "con" p q
-        | Dis (p, q) => two "dis" p q
-      end
     val fform = form Fm
     val gform = form Gm
     (* the translation of u, with (letter name, its translation) for the names in u *)

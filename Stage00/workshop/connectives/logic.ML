@@ -1,4 +1,4 @@
-(* theory_chain/Stage00/workshop/logic.ML: the coded logic of the first theorem, as lists of clauses.
+(* theory_chain/Stage00/workshop/connectives/logic.ML: the coded logic of the first theorem, as lists of clauses.
    Load after inductive.ML. These definitions are what the theorem is about: read them first.
 
    Syntax and codes must not be confused. A formula is syntax. BASE speaks about classes, so each formula is
@@ -14,6 +14,7 @@ struct
   in
     val P = Var o v
     val w = v "w"
+    val _ = globals := ["w"]
     fun is m u = Cond (Meta (m, [code u]))
     val letter = Cond (mem (v "i1") w)
 
@@ -64,5 +65,8 @@ struct
          both "con" ["p1", "q1"] two (Con (p, q)) (And (p, q)) @ both "dis" ["p1", "q1"] two (Dis (p, q)) (Or (p, q)) end
     val Pe = provable_relation "Pe" "Fm" definitions       (* with the defined connectives *)
     val Pm = provable_relation "Pm" "Gm" []                (* with _|_ and -> only *)
+
+    val relations = [Fm, Gm, Tr, Pe, Pm]
+    val conditions : form list = []
   end
 end;
