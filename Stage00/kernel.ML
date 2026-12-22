@@ -2,7 +2,10 @@
 
    Classical first-order logic with one predicate symbol, "in", and no "=". The only terms are variables.
    Set theory: extensionality, class comprehension, pairing, empty set. Every variable stands for a
-   class; a set is a class that is an element of some class. *)
+   class; a set is a class that is an element of some class.
+
+   Definitions: a new name with parameters abbreviates a formula. The formula uses only names that were
+   defined before it, so every defined name can be expanded until none is left. *)
 
 structure Language =
 struct
@@ -12,16 +15,19 @@ struct
     | In of variable * variable              (* (x in y) *)
     | Implies of formula * formula           (* (p -> q) *)
     | Forall of variable * formula           (* (all x p) *)
+    | Defined of string * variable list      (* d(x, y, ...), an abbreviation *)
 
   (* x is free in the formula *)
   fun free x False = false
     | free x (In (a, b)) = a = x orelse b = x
     | free x (Implies (p, q)) = free x p orelse free x q
     | free x (Forall (y, p)) = y <> x andalso free x p
+    | free x (Defined (_, xs)) = List.exists (fn y => y = x) xs
 
   (* FFI (t, x, p): the variable t is free for x in p. No free occurrence of x in p is inside (all t ...). *)
   fun free_for (t, x, False) = true
     | free_for (t, x, In _) = true
+    | free_for (t, x, Defined _) = true
     | free_for (t, x, Implies (p, q)) = free_for (t, x, p) andalso free_for (t, x, q)
     | free_for (t, x, Forall (y, p)) =
         not (free x (Forall (y, p))) orelse (y <> t andalso free_for (t, x, p))
@@ -32,6 +38,7 @@ struct
       case p of
         False => False
       | In (a, b) => In (value a, value b)
+      | Defined (d, xs) => Defined (d, List.map value xs)
       | Implies (q, r) => Implies (substitute (t, x, q), substitute (t, x, r))
       | Forall (y, q) => if y = x then p else Forall (y, substitute (t, x, q))
     end
@@ -76,6 +83,13 @@ sig
   val comprehension : Language.variable * Language.variable * Language.formula -> theorem
   val pairing : theorem
   val empty_set : theorem
+
+  (* define (d, [x, y, ...], p): d(x, y, ...) abbreviates p. Refused if d is defined already, a parameter is
+     repeated, p has another free variable, or p uses a name that is not defined yet.
+     The theorem is (all x (all y ... (d(x, y, ...) <-> p))). *)
+  val define : string * Language.variable list * Language.formula -> theorem
+  (* all definitions, the oldest first *)
+  val definitions : unit -> (string * Language.variable list * Language.formula) list
 end;
 
 structure Kernel :> KERNEL =
@@ -113,4 +127,26 @@ struct
       Exists ("p", And (Set "p", Forall ("x", Iff (In ("x", "p"), Or (Same ("x", "a"), Same ("x", "b")))))))))))
   (* there is a set without elements *)
   val empty_set = Theorem (Exists ("e", And (Set "e", Forall ("x", Not (In ("x", "e"))))))
+
+  val table : (string * variable list * formula) list ref = ref []
+  fun definitions () = List.rev (!table)
+  fun arity d = Option.map (fn (_, xs, _) => List.length xs) (List.find (fn (e, _, _) => e = d) (!table))
+  (* the free variables of p are in xs, and its defined names are in the table with as many parameters *)
+  fun allowed xs p =
+    let fun known x = List.exists (fn y => y = x) xs in
+      case p of
+        False => true
+      | In (a, b) => known a andalso known b
+      | Implies (q, r) => allowed xs q andalso allowed xs r
+      | Forall (y, q) => allowed (y :: xs) q
+      | Defined (d, ys) => List.all known ys andalso arity d = SOME (List.length ys)
+    end
+  fun distinct [] = true
+    | distinct (x :: xs) = not (List.exists (fn y => y = x) xs) andalso distinct xs
+  fun define (d, xs, p) =
+    if Option.isSome (arity d) then raise Fail ("define: " ^ d ^ " is defined already")
+    else if not (distinct xs) then raise Fail "define: a repeated parameter"
+    else if not (allowed xs p) then raise Fail "define: another free variable or an unknown name"
+    else (table := (d, xs, p) :: !table;
+          Theorem (List.foldr Forall (Iff (Defined (d, xs), p)) xs))
 end;

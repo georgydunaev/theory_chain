@@ -20,8 +20,8 @@ struct
     fun definition c [a] = mem a c
       | definition c ts = conj (conjs (List.map set ts)) (mem (tuple ts) c)
     fun put_definitions th =
-      List.foldl (fn (r : relation, th) =>
-        let val xs = #params r @ #args r in K.inst_meta (#meta r) xs (definition (v (class_name r)) (names xs)) th end) th relations
+      D.instance (List.map (fn (r : relation) =>
+        let val xs = #params r @ #args r in (#meta r, xs, definition (v (class_name r)) (names xs)) end) relations) th
     fun define p =
       List.foldl (fn (r : relation, p) =>
         let val xs = #params r @ #args r in BaseLanguage.inst_meta (#meta r) xs (definition (v (class_name r)) (names xs)) p end) p relations

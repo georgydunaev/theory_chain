@@ -10,6 +10,7 @@ local
     | Language.In (a, b) => B.In (B.v a, B.v b)
     | Language.Implies (p, q) => B.Imp (to_base p, to_base q)
     | Language.Forall (x, p) => B.all x (to_base p)
+    | Language.Defined _ => raise B.BASE "the axioms contain no defined name"
   open BasePairs
   structure D = BaseTrees
   val ext = D.axiom "extensionality"

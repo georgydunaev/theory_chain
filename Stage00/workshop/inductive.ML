@@ -195,9 +195,8 @@ struct
         val ps = List.map (hide table o D.concl) facts
         val g = hide table goal
         val th = BaseTableau.by [] (List.map D.assume ps) g
-        val th = D.theorem (List.foldr (fn (p, th) => D.impI p th) th ps)
-        val th = List.foldl (fn ((t, x), th) => K.inst_term x t th) th (!table)
-      in mps (D.of_thm th) facts end
+        val th = D.theorem (generalise (List.map #2 (!table)) ps th)
+      in mps (at (List.map #1 (!table)) (D.of_thm th)) facts end
 
     (* ---- equations ---- *)
     fun sides th = case D.concl th of Eq (a, b) => (a, b) | _ => raise BASE "sides"
@@ -319,9 +318,8 @@ struct
                 val forms = List.map (case_form r ps (names ys)) (#rules r)
                 val n = index name (#rules r) 0
                 val th = disj_intro forms n (intro (List.nth (forms, n)) vars)
-                val th = D.theorem (List.foldr (fn (h, th) => D.impI h th) th hs)
-                val th = List.foldl (fn ((y, t), th) => K.inst_term y t th) th (ListPair.zip (ys, ts))
-              in mps (D.of_thm th) (facts @ List.map D.refl ts) end
+                val th = D.theorem (generalise ys hs th)
+              in mps (at ts (D.of_thm th)) (facts @ List.map D.refl ts) end
             val th = induct r ps phi step
             val th = lemma (List.foldr (fn (x, th) => D.allI x th) th (#params r))
             val _ = case_theorems := (#meta r, th) :: !case_theorems

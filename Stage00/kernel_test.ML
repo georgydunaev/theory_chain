@@ -38,5 +38,19 @@ in
   val _ = List.app (fn (n, th) => check (n ^ " is closed")
       (List.all (fn x => not (free x (statement th))) ["a", "b", "c", "e", "p", "x", "v0", "v1", "v2"]))
     [("extensionality", extensionality), ("pairing", pairing), ("empty_set", empty_set)]
+  val _ = check "a definition gives its equivalence"
+    (statement (define ("sub", ["a", "b"], Forall ("x", Implies (In ("x", "a"), In ("x", "b"))))) =
+     Forall ("a", Forall ("b", Iff (Defined ("sub", ["a", "b"]), Forall ("x", Implies (In ("x", "a"), In ("x", "b")))))))
+  val _ = check "a second definition of a name is refused" (refused (fn () => define ("sub", [], False)))
+  val _ = check "a definition with another free variable is refused" (refused (fn () => define ("d1", ["a"], In ("a", "b"))))
+  val _ = check "a definition with a repeated parameter is refused" (refused (fn () => define ("d2", ["a", "a"], False)))
+  val _ = check "a definition by itself is refused" (refused (fn () => define ("d3", ["a"], Not (Defined ("d3", ["a"])))))
+  val _ = check "a definition with a wrong number of arguments is refused"
+    (refused (fn () => define ("d4", ["a"], Defined ("sub", ["a"]))))
+  val _ = check "arguments of a defined name are free variables"
+    (free "x" (Defined ("sub", ["x", "y"])) andalso
+     substitute ("z", "x", Defined ("sub", ["x", "y"])) = Defined ("sub", ["z", "y"]) andalso
+     refused (fn () => instantiation ("y", "x", Forall ("y", Defined ("sub", ["x", "y"])))) andalso
+     refused (fn () => quantified_implication ("x", Defined ("sub", ["x", "y"]), p)))
   val _ = print (if !failed = 0 then "KERNEL_TEST_PASSED\n" else "KERNEL_TEST_FAILED\n")
 end;
