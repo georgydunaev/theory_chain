@@ -6,9 +6,20 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 All stages use the standard classical notions of first-order theory, term, formula and "t is free for x in φ" (FFI).
 
 - `Stage00/THEOREM.md`: the first theorem and its proof on paper.
+- `Stage00/kernel.ML`: the kernel of Stage00, with its logic and its four axioms of set theory. `Stage00/kernel_test.ML`: its tests.
 - `Stage00/workshop/`: the same theorem, proved in BASE (`/botworkspace/set_theory_prover/program/base/`).
   BASE is only a workshop here. It may contain errors, and its proof is a hint, not the final check:
-  that is the kernel of Stage00, which is not written yet.
+  that is the kernel of Stage00, to which the proof still has to be translated.
+
+## Check the kernel
+
+    cd Stage00
+    printf 'use "kernel.ML"; use "kernel_test.ML";' | poly -q
+
+The axioms of Stage00 are theorems of BASE:
+
+    cd Stage00/workshop
+    ./run.sh inductive.ML ../kernel.ML axioms_in_base.ML
 
 ## Check the workshop
 
