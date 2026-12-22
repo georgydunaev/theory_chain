@@ -1,16 +1,13 @@
 #!/bin/sh
 # Check the workshop files in BASE. Usage: run.sh FILE...   (files of this folder, in order)
-# FOOTPRINT=1: also record the axioms that each theorem uses (footprint.ML).
 # BASE itself is loaded once and kept as a saved state in $CACHE; it is built again if BASE changed.
 here=$(cd "$(dirname "$0")" && pwd)
 base=${SET_THEORY_PROVER:-/botworkspace/set_theory_prover}
 cache=${CACHE:-$here/.cache}
 mkdir -p "$cache"
 cd "$base/program" || exit 1
-recorder=""; pairs=""
-[ "${FOOTPRINT:-0}" = 1 ] && recorder="$here/footprint.ML" pairs="$here/footprint_pairs.ML"
-files="shared/libs/000_use_all_libs.ML base/base_kernel.ML $recorder base/base_deduction.ML base/base_theorems.ML
-base/base_print.ML base/base_trees.ML $here/named_proofs.ML base/base_prover.ML base/base_pairs.ML $pairs base/base_inference.ML"
+files="shared/libs/000_use_all_libs.ML base/base_kernel.ML  base/base_deduction.ML base/base_theorems.ML
+base/base_print.ML base/base_trees.ML $here/named_proofs.ML base/base_prover.ML base/base_pairs.ML  base/base_inference.ML"
 key=$(cat shared/libs/*.ML $files | cksum | cut -d' ' -f1)
 state="$cache/base_$key.state"
 exec 9> "$base/build/poly.lock"

@@ -13,7 +13,7 @@ struct
     structure K = BaseKernel
   in
     (* in this order: each uses only those before it *)
-    val relations = [Fm, Gm, Nf, Ng, Sf, Sg, Tr, Pe, Pm]
+    val relations = [Fm, Gm, Tr, Pe, Pm]
     fun class_name (r : relation) = "class" ^ #meta r
     fun tuple [a] = a | tuple (a :: ts) = pair a (tuple ts) | tuple [] = raise BASE "tuple"
     (* R (a, b, ...): the parts are sets, and the tuple is in the class c *)
@@ -43,7 +43,7 @@ struct
     fun set_among facts t =
       case List.find (fn th => D.concl th = set t) facts of SOME th => th | NONE => name_set facts t
     fun code_set_among facts u = code_set (set_among facts) u
-    fun conds given = D.assume z_in_w2 :: List.concat (List.map (fn (Rec _, _) => [] | p => sets_from p) given)
+    fun conds given = List.concat (List.map (fn (Rec _, _) => [] | p => sets_from p) given)
 
     fun number_of (r : relation) (c : rule) =
       let fun index n (d :: ds) = if #name (d : rule) = #name c then n else index (n + 1) ds | index _ [] = raise Empty

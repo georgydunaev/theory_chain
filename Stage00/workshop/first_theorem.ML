@@ -5,30 +5,23 @@ struct
   local
     open BaseLanguage Translation Definitions
     structure D = BaseTrees
-    fun size p = let val n = ref 0 val _ = all_terms (fn _ => fn _ => (n := !n + 1; true)) 0 p in !n end
     fun report name th =
       let val p = BaseKernel.concl th
-      in if meta_free p andalso only_names [] p
-         then print ("\n@@BASE kernel theorem " ^ name ^ ", closed, " ^ Int.toString (size p) ^ " subterms\n")
+      in if meta_free p andalso only_names [] p then print ("\n@@BASE kernel theorem " ^ name ^ ", closed\n")
          else raise BASE (name ^ " is not closed") end
-    fun closed_theorem hs th = D.theorem (BaseInference.generalise (Inductive.free_names (List.foldr Imp (D.concl th) hs) @ Inductive.globals) hs th)
-  in
-    (* for each relation: a class with its definition exists *)
-    val existence = List.map (fn r =>
-      let val timer = Timer.startRealTimer ()
-          val th = closed_theorem [z_in_w2] (exists_theorem r)
-          val _ = report ("exists_" ^ #meta r) th
-          val _ = print (Time.toString (Timer.checkRealTimer timer) ^ " s\n")
-      in (#meta r, th) end) relations
-
-    val conditions = [w_in_w2, z_in_w2, z_new, axioms_translated]
+    fun closed_theorem name hs th =
+      let val th = D.theorem (BaseInference.generalise (Inductive.free_names (List.foldr Imp (D.concl th) hs) @ Inductive.globals) hs th)
+      in (report name th; th) end
     val definitions = List.concat (List.map (fn r => [closed (v (class_name r)) r, least (v (class_name r)) r]) relations)
-    fun first_theorem name th =
-      let val th = closed_theorem (definitions @ List.map define conditions) (conclude conditions th)
-          val _ = report name th in th end
-    val translation_exists = first_theorem "translation_exists" Translation.translation_exists
-    val translation_unique = first_theorem "translation_unique" Translation.translation_unique
-    val theorem = first_theorem "translated_theorem" MainTheorem.translated_theorem
-    val _ = print ("lemmas: " ^ Int.toString (List.length (!Inductive.lemmas)) ^ "\n")
+    fun about_the_classes name th = closed_theorem name definitions (conclude [] th)
+  in
+    (* for each relation: a class with its definition exists. Otherwise the theorems could be about nothing *)
+    val existence = List.map (fn r => ("exists_" ^ #meta r, closed_theorem ("exists_" ^ #meta r) [] (exists_theorem r))) relations
+    val translation_exists = about_the_classes "translation_exists" Translation.translation_exists
+    val translation_unique = about_the_classes "translation_unique" Translation.translation_unique
+    val translated_theorem = about_the_classes "translated_theorem" Translation.translated_theorem
+    val nothing_new = about_the_classes "nothing_new" Translation.nothing_new
+    val all_theorems = existence @ [("translation_exists", translation_exists), ("translation_unique", translation_unique),
+                                    ("translated_theorem", translated_theorem), ("nothing_new", nothing_new)]
   end
 end;
