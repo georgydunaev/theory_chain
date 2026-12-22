@@ -8,7 +8,7 @@ This is a map, not a work plan. The groups go from simple to advanced. For each 
   Needs:   steps that must come before, or that make it much easier
   Helps:   what becomes easier afterwards
 
-The last two sections compare the steps and propose where to start.
+Sections 5 and 6 compare the steps and propose where to start. Section 7 has the rules for the stages.
 
 
 0. FOUR KINDS OF STEPS
@@ -236,13 +236,19 @@ Then:
 Not needed for this path, can be done at any time: 1.4, 1.6, 1.7, 2.6, 2.11, 2.12.
 
 One warning. A theorem about a coded system does not by itself shorten our proofs in Stage00. The deduction theorem
-for propositional logic (1.1) is mainly a model for 2.2. The real gain comes when 2.2 is proved and the kernel of the
-next stage, Stage01, has it as a rule. So Stage01 could be: Stage00 with assumptions (2.2) and lemmas (1.2).
+for propositional logic (1.1) is a theorem in Stage00 and mainly a model for 2.2. The first new kernel, Stage01, is
+Stage00 with the deduction theorem with quantifiers (2.2), and nothing else.
 
 
-OPEN QUESTIONS
---------------
+7. RULES FOR THE STAGES
+-----------------------
 
-  - Does a new stage start with one new feature, or with a group, such as 1.1, 1.2 and 2.2 together?
-  - Is a step used as a program, as a new kernel, or both? (section 0)
-  - When does a stage become the workshop, so that BASE is no longer needed?
+  - One new feature per stage.
+  - A stage may be used as a kernel as soon as two things exist: the translation to the stage before it, as a
+    program, and the proved theorem that this translation always works.
+  - So every proof can be translated down to the most basic form, stage by stage. This must stay possible, but it is
+    not required, and it is not tested on every proof: that would take too much time. The program is tested on small
+    examples.
+  - Proofs are now written in BASE and translated, because BASE has the comfortable features (assumptions, "=", class
+    terms, proof search) and Stage00 has not. When a later stage has these features too, new proofs can be written
+    in it directly, and BASE is no longer needed. Probably this is after 2.10.
