@@ -131,9 +131,10 @@ struct
   (* ---- 3. Steps of the kernel ---- *)
   val steps = ref 0
   fun tick x = (steps := !steps + 1; x)
+  (* Most steps are only means to an end, so their formulas are not stored: these functions take formulas of the kernel. *)
   fun mp a b = tick (Kernel.modus_ponens a b)               (* p,  p -> q *)
-  fun k p q = tick (Kernel.weakening (form p, form q))
-  fun s p q r = tick (Kernel.frege (form p, form q, form r))
+  fun k p q = tick (Kernel.weakening (p, q))
+  fun s p q r = tick (Kernel.frege (p, q, r))
   fun dn p = known (imp (neg (neg p)) p) (fn () => tick (Kernel.double_negation (form p)))
   (* theorems without assumptions, by the number of the statement *)
   val theorems : (int * Kernel.theorem) list array = Array.array (slots, [])
@@ -144,41 +145,45 @@ struct
     | NONE => let val th = f () val i = id p mod slots
               in (Array.update (theorems, i, (id p, th) :: Array.sub (theorems, i)); th) end
 
-  fun identity p = once (imp p p) (fn () => mp (k p p) (mp (k p (imp p p)) (s p (imp p p) p)))
   fun lift g p th = mp th (k p g)                           (* p  gives  g -> p *)
   fun under g p q f a = mp a (mp f (s g p q))               (* g -> (p -> q),  g -> p *)
-  fun compose g p q a f = under g p q (lift g (imp p q) f) a       (* g -> p,  p -> q *)
+  fun compose g p q a f = under g p q (lift g (L.Implies (p, q)) f) a       (* g -> p,  p -> q *)
 
-  (* a small proof without Gen: assumptions are removed one by one with weakening and frege *)
-  fun simple (Proof {hyps = [], concl, term}) =
-        once concl (fn () => case term of
-            Known f => f ()
-          | Ap (f, a) => mp (simple a) (simple f)
-          | Lam (p, a) => simple (remove p a)
-          | _ => raise TRANSLATE "simple")
-    | simple _ = raise TRANSLATE "simple: an assumption is left"
-  and remove p (a as Proof {term, concl, ...}) =            (* p -> a, without the Lam *)
-    if not (member p (hyps a)) then impE (known (imp concl (imp p concl)) (fn () => k concl p)) a
-    else case term of
-      Hyp => known (imp p p) (fn () => identity p)
-    | Ap (f, x) =>
-        (case view (concl_of f) of
-           Imp (q, r) => impE (impE (known (imp (imp p (imp q r)) (imp (imp p q) (imp p r))) (fn () => s p q r)) (remove p f)) (remove p x)
-         | _ => raise TRANSLATE "remove")
-    | Lam (q, b) => remove p (remove q b)
-    | _ => raise TRANSLATE "remove"
-  and concl_of (Proof {concl, ...}) = concl
-
-  fun first p q =
-    let val (c, h) = (conj p q, neg p)
-    in known (imp c p) (fn () => simple (impI c (impE (dn p) (impI h
-         (impE (assume c) (impI p (impI q (impE (assume h) (assume p))))))))) end
-  fun second p q =
-    let val (c, h) = (conj p q, neg q)
-    in known (imp c q) (fn () => simple (impI c (impE (dn q) (impI h (impE (assume c) (impI p (assume h))))))) end
-  fun pair p q =
-    let val h = imp p (neg q)
-    in known (imp p (imp q (conj p q))) (fn () => simple (impI p (impI q (impI h (impE (impE (assume h) (assume p)) (assume q)))))) end
+  (* small proofs without "all": theorems, numbered assumptions, modus ponens. lam removes an assumption *)
+  datatype small = Th of Kernel.theorem | Assumed of int * L.formula | App of small * small
+  fun says a = case a of
+      Th th => Kernel.statement th
+    | Assumed (_, p) => p
+    | App (f, _) => (case says f of L.Implies (_, q) => q | _ => raise TRANSLATE "says")
+  fun uses n a = case a of Th _ => false | Assumed (m, _) => m = n | App (f, x) => uses n f orelse uses n x
+  fun lam (n, p) a =
+    if not (uses n a) then App (Th (k (says a) p), a)
+    else case a of
+      App (f, x) =>
+        (case says f of
+           L.Implies (q, r) => App (App (Th (s p q r), lam (n, p) f), lam (n, p) x)
+         | _ => raise TRANSLATE "lam")
+    | _ => let val pp = L.Implies (p, p) in App (App (Th (s p pp p), Th (k p pp)), Th (k p p)) end
+  fun run a = case a of Th th => th | App (f, x) => mp (run x) (run f) | _ => raise TRANSLATE "run: an assumption is left"
+  fun identity p = run (lam (1, form p) (Assumed (1, form p)))
+  local
+    fun and_form p q = L.And (p, q)
+    fun app f xs = List.foldl (fn (x, f) => App (f, x)) f xs
+    fun dn_step p = Th (tick (Kernel.double_negation p))
+  in
+    fun first_step p q =
+      let val (c, a, b, n) = ((1, and_form p q), (2, p), (3, q), (4, L.Not p))
+      in run (lam c (App (dn_step p, lam n (App (Assumed c, lam a (lam b (App (Assumed n, Assumed a)))))))) end
+    fun second_step p q =
+      let val (c, a, n) = ((1, and_form p q), (2, p), (4, L.Not q))
+      in run (lam c (App (dn_step q, lam n (App (Assumed c, lam a (Assumed n)))))) end
+    fun pair_step p q =
+      let val (a, b, h) = ((1, p), (2, q), (3, L.Implies (p, L.Not q)))
+      in run (lam a (lam b (lam h (app (Assumed h) [Assumed a, Assumed b])))) end
+  end
+  fun first p q = known (imp (conj p q) p) (fn () => first_step (form p) (form q))
+  fun second p q = known (imp (conj p q) q) (fn () => second_step (form p) (form q))
+  fun pair p q = known (imp p (imp q (conj p q))) (fn () => pair_step (form p) (form q))
 
   (* (all x p) -> p[t/x]  for the formula q = (all x p) *)
   fun instance t q =
@@ -194,12 +199,12 @@ struct
      each assumption, a function that proves premise -> assumption. *)
   type context = (formula * (formula * (unit -> Kernel.theorem)) list) option
   fun delay f = let val r = ref NONE in fn () => case !r of SOME x => x | NONE => let val x = f () in (r := SOME x; x) end end
-  fun closed (Proof {term = Known f, ...}) = f ()
-    | closed a = simple a
   fun extend (NONE : context) p : context = SOME (p, [(p, fn () => identity p)])
     | extend (SOME (g, table)) p =
-        SOME (conj g p, (p, delay (fn () => closed (second g p))) ::
-          List.map (fn (h, f) => (h, delay (fn () => compose (conj g p) g h (closed (first g p)) (f ())))) table)
+        let val c = conj g p
+            val to_g = delay (fn () => first_step (form g) (form p))
+        in SOME (c, (p, delay (fn () => second_step (form g) (form p))) ::
+             List.map (fn (h, f) => (h, delay (fn () => compose (form c) (form g) (form h) (to_g ()) (f ())))) table) end
   fun context_of hs = List.foldl (fn (h, c) => extend c h) NONE hs
   fun look table h = case List.find (fn (q, _) => same q h) table of
       SOME (_, f) => f () | NONE => raise TRANSLATE "compile: an assumption is missing"
@@ -209,7 +214,7 @@ struct
       once p (fn () => case term of
           Known f => f ()
         | Ap (f, x) => mp (compile NONE x) (compile NONE f)
-        | Lam (q, b) => if member q (hyps b) then compile (extend NONE q) b else lift q (concl b) (compile NONE b)
+        | Lam (q, b) => if member q (hyps b) then compile (extend NONE q) b else lift (form q) (form (concl b)) (compile NONE b)
         | Gen (x, b) => generalise x (concl b) (compile NONE b)
         | Hyp => raise TRANSLATE "compile")
     else
@@ -223,11 +228,11 @@ struct
               | tuple (h :: rest) NONE = tuple rest (SOME (h, look table h))
               | tuple [] (SOME x) = x
               | tuple (h :: rest) (SOME (c, th)) =
-                  tuple' rest (conj c h, under g h (conj c h) (compose g c (imp h (conj c h)) th (closed (pair c h))) (look table h))
+                  tuple' rest (conj c h, let val (g, d, h') = (form g, form (conj c h), form h) in under g h' d (compose g (form c) (L.Implies (h', d)) th (pair_step (form c) h')) (look table h) end)
             and tuple' [] x = x
               | tuple' hs x = tuple hs (SOME x)
             val (c, th) = tuple hs NONE
-          in compose g c p th (compile (context_of hs) a) end
+          in compose (form g) (form c) (form p) th (compile (context_of hs) a) end
         fun smaller () = 4 * List.length hs < List.length table
       in
         case term of
@@ -235,16 +240,16 @@ struct
         | Known _ => raise TRANSLATE "compile"
         | Ap (f, x) =>
             if smaller () then own ()
-            else if List.null (hyps f) then compose g (concl x) p (compile ctx x) (compile NONE f)
-            else under g (concl x) p (compile ctx f)
-                   (if List.null (hyps x) then lift g (concl x) (compile NONE x) else compile ctx x)
+            else if List.null (hyps f) then compose (form g) (form (concl x)) (form p) (compile ctx x) (compile NONE f)
+            else under (form g) (form (concl x)) (form p) (compile ctx f)
+                   (if List.null (hyps x) then lift (form g) (form (concl x)) (compile NONE x) else compile ctx x)
         | Lam (q, b) =>
             if smaller () then own ()
             else if member q (hyps b) then
-              let val (c, r) = (conj g q, concl b)
-                  val th = mp (lift q (imp c r) (compile (extend ctx q) b)) (s q c r)       (* (q -> c) -> (q -> r) *)
-              in compose g (imp q c) (imp q r) (closed (pair g q)) th end
-            else compose g (concl b) p (compile ctx b) (k (concl b) q)
+              let val (g', q', c, r) = (form g, form q, form (conj g q), form (concl b))
+                  val th = mp (lift q' (L.Implies (c, r)) (compile (extend ctx q) b)) (s q' c r)       (* (q -> c) -> (q -> r) *)
+              in compose g' (L.Implies (q', c)) (L.Implies (q', r)) (pair_step g' q') th end
+            else compose (form g) (form (concl b)) (form p) (compile ctx b) (k (form (concl b)) (form q))
         | Gen (x, b) =>
             if has x g then own ()
             else
@@ -256,7 +261,7 @@ struct
                   fun rename () =
                     mp (tick (Kernel.generalisation y (tick (Kernel.instantiation (y, x, form q)))))
                        (tick (Kernel.quantified_implication (y, form open_all, form (put y x q))))
-              in compose g open_all p th (once (imp open_all p) rename) end
+              in compose (form g) (form open_all) (form p) th (once (imp open_all p) rename) end
       end
   fun theorem a = if List.null (hyps a) then compile NONE a else raise TRANSLATE "theorem: assumptions are left"
 
