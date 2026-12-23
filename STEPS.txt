@@ -133,7 +133,8 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
      Needs:   without parameters: only that the formula has no free variables. With parameters: substitution of
               several variables at once, and 2.4.
      Helps:   size. Without definitions the statements become far too long.
-     Note:    the kernel of Stage00 has such definitions as abbreviations. This theorem justifies them.
+     Note:    the kernel of Stage00 has such definitions as abbreviations. Stage00/DEFINITIONS.md justifies those without
+              parameters. The case with parameters is open: until it is proved, define with parameters is trusted.
 
 2.8  Equality  [symbol]
      Adds:    (x = y) for (all z ((z in x) iff (z in y))).

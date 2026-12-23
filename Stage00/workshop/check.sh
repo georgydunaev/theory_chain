@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 logic= small=
 case "$1" in
   deduction) small="deduction/small.ML";;
-  replacement) logic="deduction/logic.ML deduction/proof.ML"; small="deduction/small.ML";;     # it extends that logic
+  replacement|definition) logic="deduction/logic.ML deduction/proof.ML"; small="deduction/small.ML";;     # they extend that logic
 esac
 files="inductive.ML hilbert.ML definitions.ML $logic $1/logic.ML $1/proof.ML $1/theorem.ML $small $1/examples.ML"
 case "${2:-stage00}" in stage00|stage01) files="$files ../kernel.ML ../translator.ML to_stage00.ML translate_theorems.ML";; esac

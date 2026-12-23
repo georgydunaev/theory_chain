@@ -108,12 +108,13 @@ struct
     (* Codes. Var t: the code t itself.
        Formulas: Falsum, To (p, q): (p -> q), Atom i: the propositional letter i, Member (i, j): (i in j),
        Forall (i, p): (all i p). Truth, Neg, Con, Dis: the defined connectives "true", "not", "and", "or".
+       Defined: a defined name without parameters.
        Lists: Nil, Cons (a, l): the list l with a in front.
        Each compound code is a node with a number and two parts; shape and unshape are the only table of them.
        From here on "code" is this one, not that of base_inference.ML. *)
     datatype code = Var of term | Falsum | Atom of term | To of code * code
       | Truth | Neg of code | Con of code * code | Dis of code * code
-      | Member of term * term | Forall of term * code | Nil | Cons of code * code
+      | Member of term * term | Forall of term * code | Nil | Cons of code * code | Defined
     fun Not p = To (p, Falsum)                (* (p -> _|_), without the connective Neg *)
     datatype shape = Name of term | Zero | Node of int * code * code
     fun shape u =
@@ -122,11 +123,12 @@ struct
       | Neg p => Node (2, p, Falsum) | Con (p, q) => Node (3, p, q) | Dis (p, q) => Node (4, p, q)
       | Atom i => Node (5, Var i, Falsum) | Forall (i, p) => Node (6, Var i, p) | Member (i, j) => Node (7, Var i, Var j)
       | Nil => Node (8, Falsum, Falsum) | Cons (a, l) => Node (9, a, l)
+      | Defined => Node (10, Falsum, Falsum)
     fun code u = case shape u of Name t => t | Zero => empty | Node (n, a, b) => node (tag n) (code a) (code b)
     fun unshape (n, a, b) =
       case n of
         0 => To (a, b) | 1 => Truth | 2 => Neg a | 3 => Con (a, b) | 4 => Dis (a, b) | 5 => Atom (code a)
-      | 6 => Forall (code a, b) | 7 => Member (code a, code b) | 8 => Nil | 9 => Cons (a, b) | _ => raise BASE "unshape"
+      | 6 => Forall (code a, b) | 7 => Member (code a, code b) | 8 => Nil | 9 => Cons (a, b) | 10 => Defined | _ => raise BASE "unshape"
     (* f t for each Var t *)
     fun replace f u = case shape u of Name t => f t | Zero => Falsum | Node (n, a, b) => unshape (n, replace f a, replace f b)
     fun map_code f = replace (Var o f)

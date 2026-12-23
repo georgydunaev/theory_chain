@@ -7,6 +7,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 - `Stage00/THEOREM.md`: the first theorem, about defined connectives, and its proof on paper.
 - `Stage00/kernel.ML`: the kernel of Stage00: logic, four axioms of set theory, definitions as abbreviations.
   Only this file must be trusted. `Stage00/kernel_test.ML`: its tests.
+- `Stage00/DEFINITIONS.md`: the theorem that a defined name without parameters can be added safely, and its proof on
+  paper. It justifies this case of `define` in the kernel.
 - `Stage00/translator.ML`: turns proofs in BASE into proofs in Stage00 or a later stage, by recursion. It need not be
   trusted.
 - `Stage00/workshop/`: the theorems, proved in BASE (`/botworkspace/set_theory_prover/program/base/`). BASE is only

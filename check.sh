@@ -26,4 +26,5 @@ workshop check.sh connectives
 workshop check.sh deduction_propositional
 workshop check.sh deduction                                     # justifies Stage01
 workshop check.sh replacement                                   # justifies Stage02
+workshop check.sh definition                                    # justifies define, without parameters
 echo CHECK_PASSED
