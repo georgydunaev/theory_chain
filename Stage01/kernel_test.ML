@@ -58,4 +58,5 @@ val _ = ListPair.appEq (fn ((name, a), (_, b)) =>
   check ("the kernel of Stage00 accepts: " ^ name) (Kernel.statement (ToStage00.result b) = Stage01.statement a))
   (InStage01.theorems, InStage00.theorems);
 val _ = check "a proof with assumptions is no theorem of Stage00" (refused (fn () => ToStage00.result (ToStage00.assume Language.False)));
-val _ = print (if !failed = 0 then "KERNEL_TEST_PASSED\n" else "KERNEL_TEST_FAILED\n");
+val _ = if !failed = 0 then print "KERNEL_TEST_PASSED\n"
+    else (print "KERNEL_TEST_FAILED\n"; OS.Process.exit OS.Process.failure);

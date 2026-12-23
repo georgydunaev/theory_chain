@@ -21,15 +21,11 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 
 ## Check
 
-    cd Stage00
-    printf 'use "kernel.ML"; use "kernel_test.ML";' | poly -q
+    ./check.sh             # everything; stops at the first failure, with a status other than 0
+    ./check.sh kernels     # only the tests of the kernels: about a second
 
-    cd workshop
-    ./run.sh inductive.ML ../kernel.ML axioms_in_base.ML            # the axioms of Stage00 are theorems of BASE
-    ./check.sh connectives                                          # the theorem in this folder
-    ./check.sh deduction_propositional
-    ./check.sh deduction                                            # the theorem that justifies Stage01
-    ./check.sh deduction stage01                                    # also in Stage01, with the number of steps
+One theorem, in one folder of the workshop (`cd Stage00/workshop`):
 
-    cd ../../Stage01
-    printf 'use "../Stage00/kernel.ML"; use "kernel.ML"; use "to_stage00.ML"; use "kernel_test.ML";' | poly -q
+    ./check.sh connectives                  # in BASE and in the kernel of Stage00
+    ./check.sh deduction base               # only in BASE
+    ./check.sh deduction stage01            # also in the kernel of Stage01, with the number of steps

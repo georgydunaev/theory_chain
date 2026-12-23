@@ -52,5 +52,6 @@ in
      substitute ("z", "x", Defined ("sub", ["x", "y"])) = Defined ("sub", ["z", "y"]) andalso
      refused (fn () => instantiation ("y", "x", Forall ("y", Defined ("sub", ["x", "y"])))) andalso
      refused (fn () => quantified_implication ("x", Defined ("sub", ["x", "y"]), p)))
-  val _ = print (if !failed = 0 then "KERNEL_TEST_PASSED\n" else "KERNEL_TEST_FAILED\n")
+  val _ = if !failed = 0 then print "KERNEL_TEST_PASSED\n"
+    else (print "KERNEL_TEST_FAILED\n"; OS.Process.exit OS.Process.failure)
 end;
