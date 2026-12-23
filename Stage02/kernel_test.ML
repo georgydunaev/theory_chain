@@ -19,10 +19,13 @@ struct
     val same_everywhere =
       let val e = R.all_elim "x" (assume every)
       in discharge every (replace (R.iff_left e) (R.iff_right e) (Forall ("x", p), Forall ("x", q))) end
-    val theorems = [("replacement under quantifiers, with captures", replace to_nn from_nn under),
+    (* another name for a bound variable inside a formula, next to a free x and below a quantifier over y *)
+    val renamed = (Forall ("y", Implies (p, Forall ("x", p))), Forall ("y", Implies (p, Forall ("t", In ("t", "y")))))
+    val by_renaming = let val (there, back) = R.renaming "t" ("x", p) in replace there back renamed end
+    val theorems = [("another bound variable inside a formula", by_renaming), ("replacement under quantifiers, with captures", replace to_nn from_nn under),
                     ("replacement in the other direction", replace from_nn to_nn (#2 under, #1 under)),
                     ("equivalent for all x", same_everywhere)]
-    val formulas = [Implies under, Implies (#2 under, #1 under), Implies (every, Implies (Forall ("x", p), Forall ("x", q)))]
+    val formulas = [Implies renamed, Implies under, Implies (#2 under, #1 under), Implies (every, Implies (Forall ("x", p), Forall ("x", q)))]
     fun rules system =
       let
         fun test name ok = check (system ^ ": " ^ name) ok

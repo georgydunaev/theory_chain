@@ -113,7 +113,7 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
 
 2.4  Other names for bound variables  [rule]
      Adds:    (all x A) may be written (all y A[y/x]), if y is not free in A and FFI(y, x, A).
-     Needs:   2.1; for use inside larger formulas also 1.5 for first-order logic.
+     Needs:   for one quantifier a derived rule of Stage01: Stage01/derived.ML, renaming. Inside larger formulas also 2.5.
      Helps:   FFI is no longer an obstacle: rename first, then substitute.
 
 2.5  Replacement of equivalent formulas under quantifiers  [rule]
@@ -234,7 +234,7 @@ Then:
   2.2  deduction theorem with quantifiers
   2.3  existential quantifier: derived rules of Stage01, no new kernel
   2.5  replacement of equivalent formulas: Stage02
-  2.4  renaming, with the facts about substitution from 2.1
+  2.4  renaming: a derived rule, no new kernel
   2.7  defined predicate symbols, first without parameters
   2.8  equality, then 2.9 and 2.10
 

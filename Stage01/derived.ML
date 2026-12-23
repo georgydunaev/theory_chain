@@ -1,5 +1,5 @@
-(* theory_chain/Stage01/derived.ML: derived rules for the defined connectives and "exists". Load after kernel.ML.
-   Untrusted: every step is a step of the kernel.
+(* theory_chain/Stage01/derived.ML: derived rules for the defined connectives, "exists" and
+   other names of bound variables. Load after kernel.ML. Untrusted: every step is a step of the kernel.
 
    Each rule takes a fixed number of steps of the kernel, whatever the formulas are. So these features need no
    kernel of their own. It is a functor over STAGE01, so it also works with ToStage00.
@@ -65,5 +65,14 @@ struct
           let val r = statement b
           in contradiction r (use (generalisation x (discharge p (use b (assume (Not r))))) c) end
       | _ => wrong "exists_elim"
+
+    (* Another name for a bound variable: ((all x p) -> (all y p[y/x])) and the other direction, if y is not free in
+       (all x p) and y is free for x in p. Inside a larger formula: with these two, replace of Stage02. *)
+    fun renaming y (x, p) =
+      let
+        fun one y (x, p) = let val h = Forall (x, p) in discharge h (generalisation y (all_elim y (assume h))) end
+        val there = one y (x, p)
+        val back = one x (y, substitute (y, x, p))
+      in (there, back) end
   end
 end;

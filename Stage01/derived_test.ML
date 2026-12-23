@@ -48,6 +48,11 @@ struct
         test "exists_elim: the variable in the result is refused" (refused (fn () => exists_elim (assume some) ap));
         test "exists_elim: the variable in another assumption is refused"
           (refused (fn () => exists_elim (assume some) from_p));
+        test "renaming" (let val (there, back) = renaming "t" ("x", p) val (a, b) = (Forall ("x", p), Forall ("t", In ("t", "y")))
+          in is ([], Implies (a, b)) there andalso is ([], Implies (b, a)) back end);
+        test "renaming to the same name" (let val (there, back) = renaming "x" ("x", p) in List.all (is ([], Implies (Forall ("x", p), Forall ("x", p)))) [there, back] end);
+        test "renaming to a name that is free in the formula is refused" (refused (fn () => renaming "y" ("x", p)));
+        test "renaming with a capture is refused" (refused (fn () => renaming "u" ("x", Forall ("u", In ("x", "u")))));
         ListPair.appEq (fn ((name, a), f) => test name (is ([], f) a)) (theorems, formulas)
       end
   end
