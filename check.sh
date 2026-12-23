@@ -11,7 +11,7 @@ kernel_test() {    # FOLDER FILE...
   else echo "$out" | grep -v '^ok ' | tail -n 30; exit 1; fi
 }
 kernel_test Stage00 kernel.ML kernel_test.ML
-kernel_test Stage01 ../Stage00/kernel.ML kernel.ML to_stage00.ML kernel_test.ML
+kernel_test Stage01 ../Stage00/kernel.ML kernel.ML to_stage00.ML kernel_test.ML derived.ML derived_test.ML
 [ "$1" = kernels ] && exit 0
 workshop() {       # COMMAND of Stage00/workshop, with its arguments
   echo "@@$*"

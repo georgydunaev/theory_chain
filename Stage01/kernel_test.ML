@@ -2,6 +2,8 @@
    tested in the kernel of Stage01 and in the translation to Stage00. Load after to_stage00.ML. *)
 val failed = ref 0;
 fun check name ok = if ok then print ("ok    " ^ name ^ "\n") else (failed := !failed + 1; print ("WRONG " ^ name ^ "\n"));
+fun finish () =
+  if !failed = 0 then print "KERNEL_TEST_PASSED\n" else (print "KERNEL_TEST_FAILED\n"; OS.Process.exit OS.Process.failure);
 fun refused f = (ignore (f ()); false) handle Fail _ => true;
 
 functor Proofs (S : STAGE01) =
@@ -58,5 +60,4 @@ val _ = ListPair.appEq (fn ((name, a), (_, b)) =>
   check ("the kernel of Stage00 accepts: " ^ name) (Kernel.statement (ToStage00.result b) = Stage01.statement a))
   (InStage01.theorems, InStage00.theorems);
 val _ = check "a proof with assumptions is no theorem of Stage00" (refused (fn () => ToStage00.result (ToStage00.assume Language.False)));
-val _ = if !failed = 0 then print "KERNEL_TEST_PASSED\n"
-    else (print "KERNEL_TEST_FAILED\n"; OS.Process.exit OS.Process.failure);
+val _ = finish ();

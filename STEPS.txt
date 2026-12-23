@@ -51,13 +51,13 @@ Start: letters, _|_, (A -> B), three axioms, modus ponens.
 1.2  Lemmas  [rule]
      Adds:    a proved formula may be used like an axiom, by reference.
      Theorem: if G proves A, and G with A proves B, then G proves B.
-     Needs:   proofs from assumptions (1.1), but not the deduction theorem.
+     Needs:   proofs from assumptions (1.1). In Stage01 it is a derived rule: Stage01/derived.ML, cut.
      Helps:   size. A lemma is proved once, however often it is used. A reference goes only to something earlier.
 
 1.3  Defined connectives: true, not, and, or, iff  [symbol]
      Adds:    the connectives with their definitions.
      Theorem: Stage00/THEOREM.md, for true, not, and, or.
-     Needs:   nothing.
+     Needs:   nothing. Their rules are derived rules of Stage01: Stage01/derived.ML.
      Helps:   readable formulas; joining assumptions with "and".
 
 1.4  Schemes: letters stand for any formula  [rule]
@@ -108,7 +108,7 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
 
 2.3  Existential quantifier  [symbol]
      Adds:    (exists x A) for (not (all x (not A))), and the rule "take such an x".
-     Needs:   1.3 as a model, 2.1; for the rule also 2.2.
+     Needs:   2.2. The rules are derived rules of Stage01: Stage01/derived.ML.
      Helps:   every proof that uses an object that exists.
 
 2.4  Other names for bound variables  [rule]
@@ -229,8 +229,8 @@ Then:
   1.2  lemmas
   2.1  facts about "not free", only as many as 2.2 needs
   2.2  deduction theorem with quantifiers
-  2.3  existential quantifier
-  2.5  replacement of equivalent formulas
+  2.3  existential quantifier: derived rules of Stage01, no new kernel
+  2.5  replacement of equivalent formulas: Stage02
   2.4  renaming, with the facts about substitution from 2.1
   2.7  defined predicate symbols, first without parameters
   2.8  equality, then 2.9 and 2.10
@@ -246,6 +246,9 @@ Stage00 with the deduction theorem with quantifiers (2.2), and nothing else.
 -----------------------
 
   - One new feature per stage.
+  - A rule that can be derived with a fixed number of steps, whatever the formulas are, gets no stage: a program that
+    makes these steps is enough, and nothing new must be trusted. A stage is for a rule whose derivation grows with
+    the formula or with the proof.
   - A stage may be used as a kernel as soon as two things exist: the translation to the stage before it, as a
     program, and the proved theorem that this translation always works.
   - So every proof can be translated down to the most basic form, stage by stage. This must stay possible, but it is

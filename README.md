@@ -17,6 +17,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 - `Stage01/kernel.ML`: the kernel of Stage01: theorems of Stage00, and rules for assumptions. This file and the kernel of
   Stage00 must be trusted. `Stage01/kernel_test.ML`: its tests.
 - `Stage01/to_stage00.ML`: turns proofs in Stage01 into proofs in Stage00.
+- `Stage01/derived.ML`: derived rules for "not", "and", "or", "iff", "exists", and the use of a lemma. Need not be
+  trusted. `Stage01/derived_test.ML`: its tests.
 - `Stage00_equality_first_stopped/`: earlier work on a first theorem about `=`, with its own copy of the tools.
 
 ## Check
