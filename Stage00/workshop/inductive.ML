@@ -282,6 +282,7 @@ struct
           then Solved ((x, s, e) :: values, left)
           else if s = r then Solved (values, left) else Solved (values, left @ [(s, r, e)])
       | (Name _, _) => Solved (values, left @ [(s, r, e)])
+      | (_, Name _) => Solved (values, left @ [(s, r, e)])        (* a parameter of the relation, with a code put for it *)
       | (Zero, Zero) => Solved (values, left)
       | (Zero, Node (n, a, b)) =>
           Clash (mps (at [tag n, code a, code b] node_is_not_falsum) [tag_set n, code_is_a_set facts a, code_is_a_set facts b, sym e])
@@ -298,7 +299,6 @@ struct
                    Clash th => Clash th
                  | Solved found => solve facts new (b, d, D.conjE2 (D.conjE2 parts)) found
           end
-      | _ => raise BASE "solve"
 
     (* ---- case analysis ---- *)
     fun ex_body p = case p of Imp (All (Imp (b, Bot)), Bot) => b | _ => raise BASE "ex_body"

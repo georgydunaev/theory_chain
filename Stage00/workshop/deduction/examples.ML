@@ -1,40 +1,17 @@
 (* theory_chain/Stage00/workshop/deduction/examples.ML: small cases that test the coded definitions. Load after
-   theorem.ML. i, j, k are codes of three different variables. *)
+   theorem.ML and small.ML. *)
 structure Examples =
 struct
   local
-    open BaseLanguage BasePairs BaseInference Inductive Logic
+    open BaseLanguage BasePairs BaseInference Inductive Logic Small
     structure D = BaseTrees
-    val (i, j, k) = (v "i", v "j", v "k")
-    val hs = [mem i w, mem j w, mem k w, differ i j, differ i k, differ j k, differ j i, differ k i, differ k j]
-    val facts = List.map D.assume hs
-    val known = find_fact facts
-    val fm = form Fm facts
-    fun sq l x = Meta ("Sq", [code l, code x])
-    fun im l x y = Meta ("Im", [code l, code x, code y])
-    fun theorem name goal th = (name, goal, th)
-    fun impossible name p refute = theorem name (neg p) (discharge p refute)
-    val possible = fn _ => fn _ => fn _ => raise BASE "possible"
-    val (a, b, c) = (Member (i, j), Member (j, k), Member (k, k))      (* i is free in a, not in b *)
-    val ls = form Ls (List.map fm [a, b, c] @ facts)
-    fun list us = List.foldr Cons Nil us
-    fun oc_here u l = mps (use_rule Oc "here" [] [code u, code l]) [fm u, ls l]
-    (* i is not free in (i in c): impossible *)
-    fun i_in c h = cases Nf [i] [Member (i, c)] facts h Bot (fn _ => fn prems => fn _ =>
-      D.impE (find_fact prems (differ i i)) (D.refl i))
-    val b_without_i = mps (use_rule Nf "member" [i] [j, k]) (List.map known [mem i w, mem j w, mem k w, differ j i, differ k i])
-    (* no formula occurs in the empty list *)
-    fun nothing_in_nil u h goal = cases Oc [] [u, Nil] facts h goal possible
-    val x' = P "x'"
-    fun i_free_in_none [] = D.allI "x'" (discharge (occurs_in x' Nil) (fn h => nothing_in_nil x' h (not_free i x')))
-      | i_free_in_none _ = raise Empty
     (* (a -> a) in Stage01, without assumptions *)
     val aa = To (a, a)
     val one = list [a]
     val a_from_a = mps (use_rule Sq "assumption" [] [code one, code a]) [ls one, fm a, oc_here a Nil]
     val identity = mps (use_rule Sq "discharge" [] [code Nil, code a, code a]) [ls Nil, fm a, fm a, a_from_a]
     val all_aa = Forall (i, aa)
-    val generalised = mps (use_rule Sq "gen" [] [code Nil, i, code aa]) [ls Nil, known (mem i w), fm aa, i_free_in_none [], identity]
+    val generalised = mps (use_rule Sq "gen" [] [code Nil, i, code aa]) [ls Nil, known (mem i w), fm aa, i_free_in_none, identity]
     fun ff x = Meta ("Ff", [j, i, code x])
     fun su x y = Meta ("Su", [j, i, code x, code y])
     val ff_a = mps (use_rule Ff "member" [j, i] [i, j]) (List.map known [mem j w, mem i w, mem i w, mem j w])
@@ -42,12 +19,26 @@ struct
       [ground [D.refl i, D.refl j] (becomes (j, i) i j), ground [known (differ j i), D.refl j] (becomes (j, i) j j)])
     val nil_in_one = D.allI "x'" (discharge (occurs_in x' Nil) (fn h => nothing_in_nil x' h (occurs_in x' one)))
 
+    (* the empty list is no formula *)
+    fun nil_is_formula h = cases Fm [] [Nil] facts h Bot possible
+
     val all = [
+      theorem "(all i ((i in j) -> _|_)) is a formula" (Meta ("Fm", [code (Forall (i, Not a))])) (fm (Forall (i, Not a))),
+      impossible "the empty list is no formula" (Meta ("Fm", [code Nil])) nil_is_formula,
+      theorem "a, b is a list" (Meta ("Ls", [code (list [a, b])])) (ls (list [a, b])),
+      impossible "a list ends with the empty list, not with a formula" (Meta ("Ls", [code (Cons (a, b))]))
+        (fn h => cases Ls [] [Cons (a, b)] facts h Bot (fn _ => fn prems => fn _ =>
+          cases Ls [] [b] facts (find_fact prems (Meta ("Ls", [code b]))) Bot possible)),
+      theorem "((all i (i in j)) -> (j in j)) is provable" (Meta ("Pr", [code (To (Forall (i, a), Member (j, j)))]))
+        (mps (use_rule Pr "instantiation" [] [i, j, code a, code (Member (j, j))])
+          [known (mem i w), known (mem j w), fm a, fm (Member (j, j)), ff_a, su_a]),
+      impossible "only formulas are provable: the empty list is not" (Meta ("Pr", [code Nil]))
+        (fn h => cases Pr [] [Nil] facts h Bot (fn _ => fn prems => fn _ => nil_is_formula (find_fact prems (Meta ("Fm", [code Nil]))))),
       theorem "(a -> a) is provable without assumptions" (sq Nil aa) identity,
       theorem "a generalised theorem may be used beside an assumption with the variable" (sq one all_aa)
         (mps (use_rule Sq "more" [] [code Nil, code one, code all_aa]) [ls Nil, ls one, fm all_aa, nil_in_one, generalised]),
       impossible "generalisation over i is impossible with the assumption (i in j)" (free_in_none i one)
-        (fn h => i_in j (mps (at [code a] h) [oc_here a Nil])),
+        i_free_in_a,
       theorem "generalisation over i is possible with the assumption (j in k)" (free_in_none i (list [b]))
         (D.allI "x'" (discharge (occurs_in x' (list [b])) (fn h => cases Oc [] [x', list [b]] facts h (not_free i x')
           (fn name => fn prems => fn left =>

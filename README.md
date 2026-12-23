@@ -19,6 +19,11 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 - `Stage01/to_stage00.ML`: turns proofs in Stage01 into proofs in Stage00.
 - `Stage01/derived.ML`: derived rules for "not", "and", "or", "iff", "exists", and the use of a lemma. Need not be
   trusted. `Stage01/derived_test.ML`: its tests.
+- `Stage02/THEOREM.md`: the theorem that equivalent formulas can be replaced safely, also under quantifiers, and its
+  proof on paper.
+- `Stage02/kernel.ML`: the kernel of Stage02: the rules of Stage01, and replacement. This file and the kernels of Stage00
+  and Stage01 must be trusted. `Stage02/kernel_test.ML`: its tests.
+- `Stage02/to_stage01.ML`: turns proofs in Stage02 into proofs in Stage01, and further into proofs in Stage00.
 - `Stage00_equality_first_stopped/`: earlier work on a first theorem about `=`, with its own copy of the tools.
 
 ## Check

@@ -20,7 +20,9 @@ sig
   val generalisation : Language.variable -> theorem -> theorem
 end;
 
-structure Stage01 :> STAGE01 =
+(* The rules. This structure is open: anybody can build its theorems. So nothing is proved by them; only the
+   theorems of a sealed structure count: Stage01 below, and Stage02 in ../Stage02/kernel.ML, which adds a rule. *)
+structure RulesOfStage01 =
 struct
   open Language
   datatype theorem = Theorem of formula list * formula
@@ -39,3 +41,5 @@ struct
     if List.exists (free x) g then raise Fail ("generalisation: " ^ x ^ " is free in an assumption")
     else Theorem (g, Forall (x, p))
 end;
+
+structure Stage01 :> STAGE01 = RulesOfStage01;

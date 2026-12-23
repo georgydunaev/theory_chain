@@ -7,7 +7,7 @@
    satisfies its clauses. For sets that are no codes they say nothing about syntax, so every clause demands
    that its parameters are codes.
 
-   Each relation has a comment with these parts; "nothing" under CHECKED BY means that nothing tests it yet:
+   Each relation has a comment with these parts:
      GOAL        what the relation is meant to model, in the words of a textbook
      INVARIANT   what must be true of it
      MUST FAIL   a case in which it must not hold
@@ -31,7 +31,8 @@ struct
 
     (* GOAL        x is a formula of Stage00: _|_, (i in j), (p -> q), (all i p). Defined names d(x, y, ...) of the
                    kernel are not modelled.
-       CHECKED BY  nothing *)
+       MUST FAIL   the empty list is a formula
+       CHECKED BY  "(all i ((i in j) -> _|_)) is a formula", "the empty list is no formula" *)
     val Fm : relation = {meta = "Fm", params = [], args = ["x"], rules =
       [clause "falsum" [] [] [Falsum],
        clause "member" ["i1", "j1"] [name_in_w "i1", name_in_w "j1"] [Member (v "i1", v "j1")],
@@ -108,14 +109,16 @@ struct
          [To (Forall (v "i1", To (p, q)), To (p, Forall (v "i1", q)))]]
 
     (* GOAL        x is provable in Stage00, with the elements of t as further axioms
-       INVARIANT   the clauses are the axioms of logic and the rules in Stage00/kernel.ML
-       CHECKED BY  nothing *)
+       INVARIANT   the clauses are the axioms of logic and the rules in Stage00/kernel.ML; only formulas are provable
+       CHECKED BY  "((all i (i in j)) -> (j in j)) is provable", "only formulas are provable ...", and the examples for
+                   Nf, Ff and Su, which are the conditions of the axioms *)
     val Pr : relation = {meta = "Pr", params = [], args = ["x"], rules = axioms @
       [clause "mp" ["p1", "q1"] [formula p, formula q, Rec [p], Rec [To (p, q)]] [q],
        clause "gen" ["i1", "p1"] [name_in_w "i1", formula p, Rec [p]] [Forall (v "i1", p)]]}
 
     (* GOAL        l is a finite list of formulas
-       CHECKED BY  nothing *)
+       MUST FAIL   a formula in the place of the end of the list
+       CHECKED BY  "a, b is a list", "a list ends with the empty list, not with a formula" *)
     val Ls : relation = {meta = "Ls", params = [], args = ["l"], rules =
       [clause "nil" [] [] [Nil], clause "cons" ["p1", "l1"] [formula p, Rec [l]] [Cons (p, l)]]}
     fun list u = Cond (Meta ("Ls", [code u]))

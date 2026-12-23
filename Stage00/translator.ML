@@ -544,6 +544,14 @@ struct
     in known goal (fn () => once goal (fn () => theorem (rename (List.foldl go start (x :: xs)) goal))) end
 
   (* ---- 6. Equal classes in the same formula ---- *)
+  (* The axiom th of the kernel, with the names "#n" for its bound variables. The kernel calls them a, b, ...; a variable
+     b of a proof would be captured if it were put for a. *)
+  fun load_clean f = case f of
+      L.Implies (p, q) => imp (load_clean p) (load_clean q) | L.Forall (x, p) => all x (load_clean p) | _ => load f
+  fun axiom_of th =
+    let val goal = load_clean (Kernel.statement th)
+    in known goal (fn () => once goal (fn () => theorem (rename (known (load (Kernel.statement th)) (fn () => th)) goal))) end
+
   (* e proves a = b (the same elements). eqv p q: p <-> q, where q has b for some a in p *)
   fun eqv (c as (a, b, e)) p q =
     if p = q then iff_refl (T p)
@@ -596,8 +604,7 @@ struct
   and flip e = let val z = fresh () in allI z (sym (allE z e)) end
   and extensional x y u e =
     let
-      val th = known (load (Kernel.statement Kernel.extensionality)) (fn () => Kernel.extensionality)
-      val at = allE y (allE x th)
+      val at = allE y (allE x (axiom_of Kernel.extensionality))
       val premise = case view (concl at) of Imp (p, _) => p | _ => raise TRANSLATE "extensional"
     in allE u (impE at (rename e premise)) end
 
@@ -669,7 +676,6 @@ struct
   fun is_set_by goal x named inside =       (* x = t and Set x  give  Set t;  goal is Set t *)
     let val y = fresh ()
     in exE inside y (exI goal y (exI (witness y goal) x (conjI named (assume (witness y (concl inside)))))) end
-  fun axiom_of th = known (load (Kernel.statement th)) (fn () => th)
   val pairing_statement = BaseKernel.concl (D.theorem BasePairs.upair_set)
   val singleton_statement = BaseKernel.concl (D.theorem BasePairs.singleton_set)
   val empty_statement = BaseKernel.concl (D.theorem BasePairs.empty_is_set)
@@ -739,8 +745,9 @@ struct
 
   fun axiom p =
     let
-      fun attempt [] = (failures := p :: !failures; raise TRANSLATE "this axiom is not recognised")
-        | attempt (f :: fs) = (f () handle TRANSLATE _ => attempt fs)
+      fun attempt [] reasons = (failures := p :: !failures;
+            raise TRANSLATE ("this axiom is not recognised: " ^ String.concatWith "; " (List.rev reasons)))
+        | attempt (f :: fs) reasons = (f () handle TRANSLATE m => attempt fs (m :: reasons))
       val ways = case p of
           B.Imp (B.Eq (a, b), B.Imp (q, r)) => [fn () => leibniz a b q r]
         | B.Imp (B.All (B.Imp (g, q)), B.Imp (g', B.All q')) =>
@@ -751,7 +758,7 @@ struct
       val ways = ways @ (case p of
           B.Imp (B.All q, r) => (case put_term q r of SOME t => [fn () => instantiation q t] | NONE => [])
         | _ => [])
-      val a = attempt (ways @ [fn () => direct p])
+      val a = attempt (ways @ [fn () => direct p]) []
     in if same (concl a) (T p) then a else raise TRANSLATE "axiom: another statement" end
 
   (* statements that BASE proves with other axioms *)

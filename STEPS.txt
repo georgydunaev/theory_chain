@@ -117,7 +117,10 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
      Helps:   FFI is no longer an obstacle: rename first, then substitute.
 
 2.5  Replacement of equivalent formulas under quantifiers  [rule]
-     Needs:   1.5, 2.2.
+     Adds:    from (A -> B) and (B -> A) infer (C -> C'), where C' is C with some A replaced by B. No variable that is
+              quantified in C above such an A is free in the assumptions.
+     Theorem: Stage02/THEOREM.md. It contains 1.5.
+     Needs:   2.2; from 2.1 only that A[x/x] is A.
      Helps:   definitions (2.7), equality (2.8), class terms (2.10).
 
 2.6  Natural deduction with quantifiers  [form]

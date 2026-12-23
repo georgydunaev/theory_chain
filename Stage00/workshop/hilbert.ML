@@ -13,17 +13,21 @@ struct
     datatype proof = Step of step | Assumed of int * code | Ap of proof * proof
     fun Mp f a = Ap (f, a)
 
-    (* provable: the relation "is provable"; formulas: the relation "is a formula"; facts: about the names *)
-    fun logic (provable : relation) (formulas : relation) facts =
+    (* provable: the relation "is provable"; formulas: the relation "is a formula"; facts: about the names.
+       first: the first argument of provable and of its clauses, if it has one, with the proof of the first premise
+       of each clause: for "is provable from the list l" the list l, and that it is a list *)
+    fun logic_in (first : step list) (provable : relation) (formulas : relation) facts =
       let
         val fm = form formulas facts
-        fun is_provable u = holds provable [] [code u]
-        fun axiom name parts u : step = (u, mps (use_rule provable name [] (List.map code parts)) (List.map fm parts))
+        val (firsts, first_facts) = (List.map (code o #1) first, List.map #2 first)
+        fun is_provable u = holds provable [] (firsts @ [code u])
+        fun by_clause name parts ths = mps (use_rule provable name [] (firsts @ parts)) (first_facts @ ths)
+        fun axiom name parts u : step = (u, by_clause name (List.map code parts) (List.map fm parts))
         fun k p q = axiom "weakening" [p, q] (To (p, To (q, p)))
         fun s p q r = axiom "frege" [p, q, r] (To (To (p, To (q, r)), To (To (p, q), To (p, r))))
         fun mp ((f, thf) : step) ((a, tha) : step) : step =
           case f of
-            To (p, q) => if p = a then (q, mps (use_rule provable "mp" [] [code p, code q]) [fm p, fm q, tha, thf])
+            To (p, q) => if p = a then (q, by_clause "mp" [code p, code q] [fm p, fm q, tha, thf])
                          else raise BASE "Hilbert.mp: another premise"
           | _ => raise BASE "Hilbert.mp: not an implication"
         fun says a = case a of
@@ -40,7 +44,8 @@ struct
             Step s => s | Ap (f, x) => mp (run f) (run x) | Assumed _ => raise BASE "Hilbert.run: an assumption is left"
         (* a fact: u is provable *)
         fun given u = Step (u, find_fact facts (is_provable u))
-      in {fm = fm, is_provable = is_provable, k = k, s = s, mp = mp, lam = lam, run = run, given = given,
+      in {fm = fm, is_provable = is_provable, k = k, s = s, mp = mp, lam = lam, run = run, given = given, by_clause = by_clause,
           identity = fn p => run (lam (1, p) (Assumed (1, p)))} end
+    fun logic provable = logic_in [] provable
   end
 end;
