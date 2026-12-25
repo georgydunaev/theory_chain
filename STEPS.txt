@@ -133,12 +133,14 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
      Needs:   without parameters: only that the formula has no free variables. With parameters: substitution of
               several variables at once, and 2.4.
      Helps:   size. Without definitions the statements become far too long.
-     Note:    the kernel of Stage00 has such definitions as abbreviations. Stage00/DEFINITIONS.md justifies those without
-              parameters. The case with parameters is open: until it is proved, define with parameters is trusted.
+     Note:    the kernel of Stage00 has such definitions as abbreviations. Stage00/DEFINITIONS.md justifies them, and
+              Stage02/without_definitions.ML removes them from a proof. In the coded theorem it is a condition that the
+              definitions are true for their templates; the program proves it for each definition, by renaming.
+              Not coded yet: that such templates exist for every list of definitions.
 
 2.8  Equality  [symbol]
      Adds:    (x = y) for (all z ((z in x) iff (z in y))).
-     Needs:   it is a special case of 2.7 with two parameters. The work in Stage00_equality_first_stopped can be used.
+     Needs:   nothing after 2.7: it is a definition with two parameters.
      Helps:   2.9.
 
 2.9  Leibniz law  [rule]
@@ -236,8 +238,8 @@ Then:
   2.3  existential quantifier: derived rules of Stage01, no new kernel
   2.5  replacement of equivalent formulas: Stage02
   2.4  renaming: a derived rule, no new kernel
-  2.7  defined predicate symbols, first without parameters
-  2.8  equality, then 2.9 and 2.10
+  2.7  defined predicate symbols, first without parameters, then with them
+  2.8  equality: a definition. Next: 2.9, then 2.10
 
 Not needed for this path, can be done at any time: 1.4, 1.6, 1.7, 2.6, 2.11, 2.12.
 

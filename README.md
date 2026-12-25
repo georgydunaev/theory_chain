@@ -7,8 +7,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 - `Stage00/THEOREM.md`: the first theorem, about defined connectives, and its proof on paper.
 - `Stage00/kernel.ML`: the kernel of Stage00: logic, four axioms of set theory, definitions as abbreviations.
   Only this file must be trusted. `Stage00/kernel_test.ML`: its tests.
-- `Stage00/DEFINITIONS.md`: the theorem that a defined name without parameters can be added safely, and its proof on
-  paper. It justifies this case of `define` in the kernel.
+- `Stage00/DEFINITIONS.md`: the theorem that defined names, also with parameters, can be added safely, and its proof on
+  paper. It justifies `define` in the kernel.
 - `Stage00/translator.ML`: turns proofs in BASE into proofs in Stage00 or a later stage, by recursion. It need not be
   trusted.
 - `Stage00/workshop/`: the theorems, proved in BASE (`/botworkspace/set_theory_prover/program/base/`). BASE is only
@@ -26,6 +26,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 - `Stage02/kernel.ML`: the kernel of Stage02: the rules of Stage01, and replacement. This file and the kernels of Stage00
   and Stage01 must be trusted. `Stage02/kernel_test.ML`: its tests.
 - `Stage02/to_stage01.ML`: turns proofs in Stage02 into proofs in Stage01, and further into proofs in Stage00.
+- `Stage02/without_definitions.ML`: turns proofs in Stage00 with defined names into proofs in Stage00 without them. It
+  needs renaming and replacement, so it is in Stage02. `Stage02/without_definitions_test.ML`: its tests.
 - `Stage00_equality_first_stopped/`: earlier work on a first theorem about `=`, with its own copy of the tools.
 
 ## Check

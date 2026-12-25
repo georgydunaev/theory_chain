@@ -13,7 +13,8 @@ kernel_test() {    # FOLDER FILE...
 kernel_test Stage00 kernel.ML kernel_test.ML
 kernel_test Stage01 ../Stage00/kernel.ML kernel.ML to_stage00.ML kernel_test.ML derived.ML derived_test.ML
 kernel_test Stage02 ../Stage00/kernel.ML ../Stage01/kernel.ML ../Stage01/to_stage00.ML ../Stage01/kernel_test.ML \
-  ../Stage01/derived.ML ../Stage01/derived_test.ML kernel.ML to_stage01.ML kernel_test.ML
+  ../Stage01/derived.ML ../Stage01/derived_test.ML kernel.ML to_stage01.ML kernel_test.ML \
+  without_definitions.ML without_definitions_test.ML
 [ "$1" = kernels ] && exit 0
 workshop() {       # COMMAND of Stage00/workshop, with its arguments
   echo "@@$*"
@@ -27,4 +28,5 @@ workshop check.sh deduction_propositional
 workshop check.sh deduction                                     # justifies Stage01
 workshop check.sh replacement                                   # justifies Stage02
 workshop check.sh definition                                    # justifies define, without parameters
+workshop check.sh definition_parameters                         # justifies define, with parameters
 echo CHECK_PASSED
