@@ -7,7 +7,7 @@ struct
     open BaseLanguage
     structure D = BaseTrees
     val (a, b, c, d) = (v "a", v "b", v "c", v "d")
-    fun named name th = D.of_thm (BaseKernel.principle name (D.theorem th))
+    fun named name th = D.of_thm (BasePedestal.principle name (D.theorem th))
     fun discharge th = List.foldl (fn (p, th) => D.impE th p) th
   in
     open BasePairs

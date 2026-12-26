@@ -10,8 +10,8 @@ struct
     | Instance of BaseLanguage.form * (string * string list * BaseLanguage.form) list
   (* statements with their origins, the newest first *)
   val history : (BaseLanguage.form * origin) list ref = ref []
-  fun note th origin = (history := (BaseKernel.concl th, origin) :: !history; th)
+  fun note th origin = (history := (BasePedestal.concl th, origin) :: !history; th)
   fun theorem s = note (BaseTrees.theorem s) (Proved s)
   fun instance metas th =
-    note (List.foldl (fn ((m, xs, p), th) => BaseKernel.inst_meta m xs p th) th metas) (Instance (BaseKernel.concl th, metas))
+    note (List.foldl (fn ((m, xs, p), th) => BasePedestal.inst_meta m xs p th) th metas) (Instance (BasePedestal.concl th, metas))
 end;

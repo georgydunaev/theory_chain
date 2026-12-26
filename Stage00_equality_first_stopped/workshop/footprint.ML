@@ -1,10 +1,10 @@
 (* theory_chain/Stage00/workshop/footprint.ML: a kernel of BASE that also records which axioms a theorem
-   uses. run.sh loads it directly after base_kernel.ML if FOOTPRINT=1. Every step is done by the real
+   uses. run.sh loads it directly after base_pedestal.ML if FOOTPRINT=1. Every step is done by the real
    kernel; the names of the axioms are only carried along. *)
-structure BaseKernel =
+structure BasePedestal =
 struct
   local
-    structure K = BaseKernel
+    structure K = BasePedestal
     fun join xs ys = xs @ List.filter (fn y => not (List.exists (fn x => x = y) xs)) ys
   in
     type thm = K.thm * string list

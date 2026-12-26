@@ -10,7 +10,7 @@ struct
   local
     open BaseLanguage BasePairs BaseInference
     structure D = BaseTrees
-    structure K = BaseKernel
+    structure K = BasePedestal
   in
     (* ---- codes in which each part occurs once ----
        code (a, b, c) of base_inference.ML is a nest of pairs, in which a and b occur several times: the

@@ -7,7 +7,7 @@ struct
     structure D = BaseTrees
     fun size p = let val n = ref 0 val _ = all_terms (fn _ => fn _ => (n := !n + 1; true)) 0 p in !n end
     fun report name th =
-      let val p = BaseKernel.concl th
+      let val p = BasePedestal.concl th
       in if meta_free p andalso only_names [] p
          then print ("\n@@BASE kernel theorem " ^ name ^ ", closed, " ^ Int.toString (size p) ^ " subterms\n")
          else raise BASE (name ^ " is not closed") end

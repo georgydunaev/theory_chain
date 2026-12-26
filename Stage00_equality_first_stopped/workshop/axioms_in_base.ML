@@ -30,7 +30,7 @@ in
       val equal = D.impE (at [a, b] ext) (D.assume same)
       val moved = D.subst "m" (B.mem (B.v "m") c) equal (D.assume (B.mem a c))
       val th = D.allI "a" (D.allI "b" (D.impI same (D.allI "c" (D.impI (B.mem a c) moved))))
-    in if BaseKernel.concl (D.theorem th) = to_base (Kernel.statement Kernel.extensionality)
+    in if BasePedestal.concl (D.theorem th) = to_base (Kernel.statement Kernel.extensionality)
        then print "\n@@Stage00 axiom extensionality is a theorem of BASE\n" else raise B.BASE "extensionality" end
   (* a goal (exists x. p), proved with the class t for x *)
   fun prove_with name t facts th =
@@ -39,7 +39,7 @@ in
       val body = case goal of B.Imp (B.All (B.Imp (p, B.Bot)), B.Bot) => p | _ => raise B.BASE name
       val inside = BaseTableau.by [] facts (B.instantiate t body)
       val proof = D.theorem (D.exI "m" (B.instantiate (B.v "m") body) t inside)
-    in if BaseKernel.concl proof = goal then print ("\n@@Stage00 axiom " ^ name ^ " is a theorem of BASE\n")
+    in if BasePedestal.concl proof = goal then print ("\n@@Stage00 axiom " ^ name ^ " is a theorem of BASE\n")
        else raise B.BASE name end
   val _ = prove_with "empty_set" B.empty [empty_is_set] Kernel.empty_set
   val _ =
@@ -62,5 +62,5 @@ in
       fun body p = B.conj (B.set p) (B.all "x" (B.iff (B.mem x p) (B.disj (same x a) (same x b))))
       val th = D.exI "p" (body (B.v "p")) (B.upair a b) (D.conjI pair_is_set members)
       val th = D.allI "a" (D.allI "b" (D.impI (B.set a) (D.impI (B.set b) th)))
-    in if BaseKernel.concl (D.theorem th) = goal then print "\n@@Stage00 axiom pairing is a theorem of BASE\n" else raise B.BASE "pairing" end
+    in if BasePedestal.concl (D.theorem th) = goal then print "\n@@Stage00 axiom pairing is a theorem of BASE\n" else raise B.BASE "pairing" end
 end;

@@ -8,9 +8,9 @@ struct
   (* (statement, earlier theorem, metavariables): the statement is the earlier theorem with these formulas *)
   val instances : (BaseLanguage.form * BaseLanguage.form * (string * string list * BaseLanguage.form) list) list ref = ref []
   fun instance metas th =
-    let val result = List.foldl (fn ((m, xs, p), th) => BaseKernel.inst_meta m xs p th) th metas
-    in (instances := (BaseKernel.concl result, BaseKernel.concl th, metas) :: !instances; result) end
+    let val result = List.foldl (fn ((m, xs, p), th) => BasePedestal.inst_meta m xs p th) th metas
+    in (instances := (BasePedestal.concl result, BasePedestal.concl th, metas) :: !instances; result) end
   fun theorem s =
     let val th = BaseTrees.theorem s
-    in (proofs := (BaseKernel.concl th, s) :: !proofs; th) end
+    in (proofs := (BasePedestal.concl th, s) :: !proofs; th) end
 end;

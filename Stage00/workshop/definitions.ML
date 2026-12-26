@@ -14,7 +14,7 @@ struct
   local
     open BaseLanguage BasePairs BaseInference Inductive
     structure D = BaseTrees
-    structure K = BaseKernel
+    structure K = BasePedestal
   in
     fun class_name (r : relation) = "class" ^ #meta r
     fun tuple [a] = a | tuple (a :: ts) = pair a (tuple ts) | tuple [] = raise BASE "tuple"
@@ -261,7 +261,7 @@ struct
     fun closed_theorem name hs th =
       let
         val th = D.theorem (generalise (free_names (List.foldr Imp (D.concl th) hs) @ !globals) hs th)
-        val p = BaseKernel.concl th
+        val p = BasePedestal.concl th
       in if meta_free p andalso only_names [] p then (print ("\n@@BASE kernel theorem " ^ name ^ ", closed\n"); (name, th))
          else raise BASE (name ^ " is not closed") end
     (* all definitions and conditions, as one conjunction --> th *)

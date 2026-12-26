@@ -10,7 +10,7 @@ struct
   local
     open BaseLanguage BasePairs BaseInference Inductive Logic Translation
     structure D = BaseTrees
-    structure K = BaseKernel
+    structure K = BasePedestal
   in
     (* in this order: each uses only those before it *)
     val relations = [Fm, Gm, Nf, Ng, Sf, Sg, Tr, Pe, Pm]

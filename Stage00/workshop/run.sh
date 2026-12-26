@@ -6,7 +6,7 @@ base=${SET_THEORY_PROVER:-/botworkspace/set_theory_prover}
 cache=${CACHE:-$here/.cache}
 mkdir -p "$cache"
 cd "$base/program" || exit 1
-files="shared/libs/000_use_all_libs.ML base/base_kernel.ML  base/base_deduction.ML base/base_theorems.ML
+files="shared/libs/000_use_all_libs.ML base/base_pedestal.ML  base/base_deduction.ML base/base_theorems.ML
 base/base_print.ML base/base_trees.ML $here/named_proofs.ML base/base_prover.ML base/base_pairs.ML  base/base_inference.ML"
 key=$(cat shared/libs/*.ML $files | cksum | cut -d' ' -f1)
 state="$cache/base_$key.state"

@@ -623,9 +623,9 @@ struct
     let val y = fresh ()
     in exE inside y (exI goal y (exI (witness y goal) x (conjI named (assume (witness y (concl inside)))))) end
   fun axiom_of th = known (load (Kernel.statement th)) (fn () => th)
-  val pairing_statement = BaseKernel.concl (D.theorem BasePairs.upair_set)
-  val singleton_statement = BaseKernel.concl (D.theorem BasePairs.singleton_set)
-  val empty_statement = BaseKernel.concl (D.theorem BasePairs.empty_is_set)
+  val pairing_statement = BasePedestal.concl (D.theorem BasePairs.upair_set)
+  val singleton_statement = BasePedestal.concl (D.theorem BasePairs.singleton_set)
+  val empty_statement = BasePedestal.concl (D.theorem BasePairs.empty_is_set)
   fun pairing () =
     let
       val (a, b, c, x) = (fresh (), fresh (), fresh (), fresh ())
@@ -731,5 +731,5 @@ struct
     | D.Gen (x, a) => allI x (translate ms a)
 
   (* the theorem of BASE as a theorem of Stage00 *)
-  fun from_base th = (enter_new_proofs (); theorem (translate_theorem [] (BaseKernel.concl th)))
+  fun from_base th = (enter_new_proofs (); theorem (translate_theorem [] (BasePedestal.concl th)))
 end;
