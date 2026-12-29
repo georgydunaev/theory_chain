@@ -159,8 +159,8 @@ struct
         in take "z" some (fn one => is (greater r (low y) x) (witness (z, "z", q)
              (by [one, set (by [one] (In (z, f))), in_low (z, y)] q))) end)))
       val proper =
-        let val q = And (In (y, f), Not (In (y, low y)))
-        in is (not_all f (low y)) (witness (y, "y", q) (by [y_f, in_low (y, y), compare (y_f, y_f) (y, y)] q)) end
+        let fun q x = And (In (x, f), Not (In (x, low y)))
+        in is (not_all f (low y)) (witness (y, "x", q x) (by [y_f, in_low (y, y), compare (y_f, y_f) (y, y)] (q y))) end
     in given [compared (f, r), transitive (f, r), dense (f, r), In (y, f)] (by [inside, down, up, proper] (Cut (f, r) (low y))) end
   val same_order =
     let
