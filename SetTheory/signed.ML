@@ -115,10 +115,15 @@ struct
   val turned = Q.symmetric
   fun is p th = Q.replace [] th p
   fun from p proof = discharge p (proof (assume p))
-  fun follow (th :: ths) = List.foldl (fn (next, th) => Q.transitive th next) th ths | follow [] = raise Fail "follow"
   (* as use, but h may have other names for bound variables than the premise of th *)
   fun fit h th = case statement th of
       Implies (p, _) => modus_ponens (if statement h = p then h else is p h) th | _ => raise Fail "fit"
+  val use = fit
+  (* equations one after the other; two terms in the middle may have different names for bound variables *)
+  fun follow (th :: ths) = List.foldl (fn (next, th) => case (statement th, statement next) of
+        (Defined ("=", [_, t]), Defined ("=", [t', t''])) => Q.transitive th (if t = t' then next else is (Equal (t, t'')) next)
+      | _ => raise Fail "follow") th ths
+    | follow [] = raise Fail "follow"
 
   (* ---- once_class ---- *)
   (* for variables: (the class = body) *)

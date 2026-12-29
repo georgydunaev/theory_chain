@@ -45,7 +45,12 @@ struct
   type theorem = S.theorem
   val [x, y, z] = List.map Variable ["x", "y", "z"]
   val turned = Q.symmetric
-  fun follow (th :: ths) = List.foldl (fn (next, th) => Q.transitive th next) th ths
+  (* th with the names of bound variables of p; and the same for the premise of a rule, and for the terms in the middle *)
+  fun is p th = if statement th = p then th else Q.replace [] th p
+  val use = fn h => fn th => case statement th of Implies (p, _) => use (is p h) th | _ => use h th
+  fun follow (th :: ths) = List.foldl (fn (next, th) => case (statement th, statement next) of
+        (Defined ("=", [_, t]), Defined ("=", [_, t'])) => Q.transitive th (is (Equal (t, t')) next)
+      | _ => raise Fail "follow") th ths
     | follow [] = raise Fail "follow"
   fun law th ts = List.foldl (fn ((t, t_in), th) => use t_in th) (values th (List.map #1 ts)) ts
   val (zero, one) = (#1 zero', #1 one')
@@ -65,10 +70,12 @@ struct
   val distribute_right = law (closed ["x", "y", "z"] (follow [t_commute [sum (x', y'), z'], distribute [z', x', y'],
     Q.equal [t_commute [z', x'], t_commute [z', y']] (plus (times (z, x), times (z, y)), plus (times (x, z), times (y, z)))]))
 
-  (* equal terms in the place of others. f: plus or times. The four terms are variables here, so this is proved only once *)
+  (* equal terms in the place of others. f: plus or times. The four terms are variables here, so this is proved only once.
+     Their names must not occur in plus and times *)
   fun congruence f =
-    let val [s, s', t, t'] = List.map Variable ["s", "s'", "t", "t'"]
-    in close ["s", "s'", "t", "t'"] (given [Equal (s, s'), Equal (t, t')]
+    let val names = ["one.s", "one.s'", "one.t", "one.t'"]
+        val [s, s', t, t'] = List.map Variable names
+    in close names (given [Equal (s, s'), Equal (t, t')]
          (Q.equal [assume (Equal (s, s')), assume (Equal (t, t'))] (f (s, t), f (s', t')))) end
   val (plus_congruence, times_congruence) = (congruence plus, congruence times)
   fun sides e = case statement e of Defined ("=", [s, t]) => (s, t) | _ => raise Fail "sides"
@@ -154,7 +161,7 @@ struct
         | op ++ es => combine in_sum add es
         | op ** es => combine in_product multiply es
       val ((ms, th), (ns, th')) = (simple e, simple e')
-    in if ms = ns then follow [th, turned th'] else raise Fail "sums: the two sides are different" end
+    in if ms = ns then is (Equal (term_of e, term_of e')) (follow [th, turned th']) else raise Fail "sums: the two sides are different" end
 end;
 
 (* Natural numbers. As in arithmetic.ML there are variables p and q in place of addition and multiplication *)
