@@ -47,6 +47,9 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   theorems. Need not be trusted.
 - `Stage04/without_names.ML`: turns proofs with defined names, for example "=" between class terms, into proofs without them. Need
   not be trusted.
+- `Stage04/tautology.ML`: propositional steps: a formula from premises, if it follows by propositional logic. Need not be trusted.
+- `SetTheory/relations.ML`: ordered pairs, relations, functions, the value `f(x)`, equal functions, composition. The proofs are
+  written in Stage04. `SetTheory/relations_test.ML`: the statements, and an example.
 - `Stage04/to_stage03.ML`: proofs with class terms, turned into proofs in Stage03.
 - `Stage00_equality_first_stopped/`: earlier work on a first theorem about `=`, with its own copy of the tools.
 
