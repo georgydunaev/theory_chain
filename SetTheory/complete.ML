@@ -83,10 +83,6 @@ struct
       val w = width rules
       val numbers_here = numbers
       val programs = rule_programs rules
-      val all_set = #2 (program_of programs)
-      val step_set = is (Set (coded (step_program rules))) (for_look all_set)
-      val step = step_program rules
-      val (Step, Loop) = (coded step, coded (loop_program rules))
       fun rule_of k = rule_program_with lookup (List.nth (rules, k))
       fun digits_of k = digits_tree (digits w k)
       (* ---- the program for all rules does what the program for the rule k does ---- *)
@@ -106,23 +102,45 @@ struct
             (choose i (Any c, Any d)) input
         in (others, close (others @ names @ ["m.c", "m.d"]) (given (hyps @ [Set c, Set d, h]) th)) end
       val choice_laws = List.tabulate (w, fn i => (choice (i, 0), choice (i, 1)))
+      (* the parts of the program for all rules have names too, so that no term here is large. A name is the first digits of the numbers of the
+         rules in this part, and step_var is the name of the whole. This is a part of the program, if its own parts have names *)
+      fun part_name digits = if List.null digits then step_var else v ("m.q" ^ String.concat (List.map Int.toString (List.rev digits)))
+      fun is_part digits p = Equal (part_name digits, case p of
+        Two {i, ...} => coded (choose i (Any (part_name (0 :: digits)), Any (part_name (1 :: digits)))) | _ => #1 (program_of p))
       fun step_does k =
         let
           val ds = digits w k
           val input = input_of (digits_of k, Set_tree a, Set_tree l)
           val sets = List.map (assume o Set) [a, l, y]
-          fun up p =
-            case p of
-              Two {i, first, second, ...} =>
-                let
-                  val b = List.nth (ds, i)
-                  val (_, law) = (if b = 0 then #1 else #2) (List.nth (choice_laws, i))
-                  val others = List.take (ds, i) @ List.drop (ds, i + 1)
-                  val ((c, c_set), (d, d_set)) = (program_of first, program_of second)
-                in apply (List.map number_set others @ sets @ [c_set, d_set, up (if b = 0 then first else second)]) (List.map number others @ [a, l, y, c, d]) law end
-            | _ => assume (gives (#1 (program_of p), tree_term input, y))
-          fun leaf p = case p of Two {i, first, second, ...} => leaf (if List.nth (ds, i) = 0 then first else second) | _ => #1 (program_of p)
-        in for_look (close names (given (List.map Set [a, l, y] @ [gives (leaf programs, tree_term input, y)]) (up programs))) end
+          val h = gives (coded (rule_of k), tree_term input, y)
+          fun up digits p =
+            let val th = case p of
+                  Two {i, first, second, ...} =>
+                    let
+                      val b = List.nth (ds, i)
+                      val (_, law) = (if b = 0 then #1 else #2) (List.nth (choice_laws, i))
+                      val others = List.take (ds, i) @ List.drop (ds, i + 1)
+                      val (c, d) = (part_name (0 :: digits), part_name (1 :: digits))
+                    in apply (List.map number_set others @ sets @ [assume (Set c), assume (Set d), up (b :: digits) (if b = 0 then first else second)])
+                         (List.map number others @ [a, l, y, c, d]) law end
+                | _ => assume h
+            in Q.replace [Q.symmetric (assume (is_part digits p))] th (gives (part_name digits, tree_term input, y)) end
+        in close names (given (List.map Set [a, l, y] @ [h]) (up [] programs)) end
+      (* put h in for the first premise of th *)
+      fun cut (h, th) = case statement th of
+          Implies (p, _) => use (if statement h = p then h else is p h) th | _ => raise Fail "complete"
+      (* th without the names of the parts: first the smallest parts are put in. above: what th assumes about the part that contains
+         this one *)
+      fun without_names digits p (above, th) =
+        let
+          val (own, th) = case p of
+              Two {first, second, ...} => without_names (1 :: digits) second (without_names (0 :: digits) first (is_part digits p, th))
+            | _ => (is_part digits p, th)
+          val name = case part_name digits of Variable x => x | _ => raise Fail "complete"
+          val (prog, is_set) = program_of p
+          val th = cut (is_set, values (generalisation name (given [Set (v name), above, own] th)) [prog])
+          val above = case statement th of Implies (above, _) => above | _ => raise Fail "complete"
+        in (above, cut (Q.reflexive prog, use (assume above) th)) end
       (* what is assumed for the variables *)
       val rule_numbers = List.tabulate (List.length rules, fn k => k)
       val does_loop = does (coded (loop_with (Any step_var)), loop_var)
@@ -178,14 +196,15 @@ struct
           val (_, th) = run_program {known = known, unfold = fn _ => fn _ => fn _ => (Set_tree z, and_right h)} [Any loop_var] start (Set_tree s)
         in witness (s, "m.s", checked z s (coded start)) (by [and_left h, th] (checked z s (coded start))) end)))
       (* the programs for the variables *)
-      val hyps = List.map Set [lookup, step_var, loop_var] @ [does_look, does_loop] @ List.map does_rule rule_numbers
-      val loop_set =
-        let val th = prog_set (assume (Set step_var) :: numbers_here) (loop_with (Any step_var))
-        in is (Set Loop) (use step_set (values (close ["m.p"] (discharge (Set step_var) th)) [Step])) end
+      val th = List.foldl (fn (k, th) => cut (step_does k, discharge (does_rule k) th)) all_checked rule_numbers
+      val loop = coded (loop_with (Any step_var))
       fun trivial p = let val h = gives (p, v "m.x", v "m.y") in close ["m.x", "m.y"] (discharge h (assume h)) end
-      val proofs = [look_set, step_set, loop_set, trivial Look, trivial Loop] @ List.map step_does rule_numbers
-      val th = List.foldl (fn (h, th) => use (case statement th of Implies (p, _) => is p h | _ => raise Fail "complete") th)
-        (values (close ["m.k", "m.p", "m.lp"] (given hyps all_checked)) [Look, Step, Loop]) proofs
+      val th = List.foldl cut (values (close ["m.lp"] (given [Set loop_var, does_loop] th)) [loop])
+        [prog_set (assume (Set step_var) :: numbers_here) (loop_with (Any step_var)), trivial loop]
+      val nothing_above = Not False
+      val (_, th) = without_names [] programs (nothing_above, th)
+      val th = cut (by [] nothing_above, discharge nothing_above th)
+      val th = List.foldl cut (values (close ["m.k"] (given [Set lookup, does_look] th)) [Look]) [look_set, trivial Look]
       val Check = coded (checker rules)
       val all_checked = is (Forall ("m.y", Implies (In (z, d), Exists ("m.s", checked z s Check)))) th
       (* x is in a proof list *)
