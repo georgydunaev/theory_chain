@@ -97,13 +97,16 @@ struct
   fun inside a x = in_or_least (f, r) a x
   fun both (a, b) = Combined (f, r, o') (a, b)
 
-  fun some_products (a, b) z = Exists ("x", Exists ("y", product_of (f, r, o') (a, b) z (x, y)))
+  (* new names for bound variables, because x or y may be in the terms *)
+  val [first, second] = ["some.x", "some.y"]
+  fun some_products (a, b) z = Exists (first, Exists (second, product_of (f, r, o') (a, b) z (Variable first, Variable second)))
   fun in_both (a, b) z = is (Iff (In (z, both (a, b)), And (Set z, And (In (z, f), some_products (a, b) z)))) (N.member (z, both (a, b)))
   (* z in (a o b), from (inside a s), (inside b t) and (z < s o t) *)
   fun into (a, b) z (s, t) (one, two, less) =
     let
       val p = product_of (f, r, o') (a, b) (term z)
-      val th = witness (s, "x", Exists ("y", p (x, y))) (witness (t, "y", p (s, y)) (by [one, two, less] (p (s, t))))
+      val th = witness (s, first, Exists (second, p (Variable first, Variable second)))
+        (witness (t, second, p (s, Variable second)) (by [one, two, less] (p (s, t))))
     in by [set (#2 z), #2 z, th, in_both (a, b) (term z)] (In (term z, both (a, b))) end
   (* from (z in a o b): a proof from new elements s, t with (inside a s), (inside b t), (z < s o t) *)
   fun out_of (a, b) (z, z_in) (s, t) proof =
@@ -205,8 +208,9 @@ struct
       val (ab, bc) = (cut (a', b'), cut (b', c'))
       val (one, two) = (both (both (a, b), c), both (a, both (b, c)))
       (* a o (b o c) = (c o b) o a, which is inside c o (b o a) = (a o b) o c *)
-      val left = Q.replace [turn (c', b'), turn (b', a'), turn (bc, a'), turn (c', ab)]
-        (is (Inside (both (both (c, b), a), both (c, both (b, a)))) (values right [c, b, a])) (Inside (two, one))
+      val left = Q.replace [turn (c', b'), turn (b', a')] (values right [c, b, a])
+        (Inside (both (both (b, c), a), both (c, both (a, b))))
+      val left = Q.replace [turn (bc, a'), turn (c', ab)] left (Inside (two, one))
       fun element (s, t) th = all_elim z (is (Forall ("z", Implies (In (z, s), In (z, t)))) th)
     in given [cut_a, cut_b, cut_c] (Q.from_elements (generalisation "z" (by [element (one, two) to_right, element (two, one) left]
          (Iff (In (z, one), In (z, two)))))) end
@@ -243,7 +247,7 @@ struct
           let
             val u_in = part h (In (u, a))
             val u' = (u, use u_in (inside_f (a, known_a) u))
-            val less_xu = Q.replace [alone u', turned (u', x')] (part h (less (z, u))) (less (z, value (x, u)))
+            val less_xu = Q.replace [Q.transitive (turned (x', u')) (alone u')] (part h (less (z, u))) (less (z, value (x, u)))
           in nearer "v" (z', x', u') less_xu (fn v' => fn small => fn less_vu =>
                into (a, low x) z' (u, term v') (by [u_in, #2 u'] (inside a u), is_inside (v', x') small,
                  Q.replace [turned (v', u')] less_vu (less (z, value (u, term v'))))) end) end
