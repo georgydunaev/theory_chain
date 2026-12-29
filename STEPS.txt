@@ -195,10 +195,19 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
      Helps:   lengths of proofs, programs, arithmetic.
      Note:    done for numbers as a class: SetTheory/numbers.ML. The number after n is {n}, because the usual "n and all its
               elements" needs the axiom of union (3.4). Addition and multiplication with their laws: SetTheory/arithmetic.ML.
+              Cancellation and the order of the numbers: SetTheory/order.ML.
 
 3.4  More axioms: union, power set, infinity, replacement, choice, Tarski  [axiom]
      The earlier stages do not justify them. Sometimes a weaker statement can be proved: "if the old theory has no
      contradiction, the new one has none".
+
+3.5  Real numbers
+     Path:    fractions (pairs of natural numbers, compared by m * b <= a * n), then a real number as a class of fractions
+              that is closed downwards.
+     Needs:   3.3 with the order. That such a class is a set, so that there is a class of all real numbers, needs the axiom of
+              infinity (3.4).
+     Theorem: each class of real numbers that is not empty and has an upper bound has a least upper bound.
+     Note:    begun: SetTheory/order.ML.
 
 
 4. THE SYSTEM SPEAKS ABOUT ITSELF

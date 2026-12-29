@@ -54,6 +54,7 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   induction, and functions defined by recursion. `SetTheory/numbers_test.ML`: the statements, and an example.
   `SetTheory/arithmetic.ML`: addition and multiplication: commutative, associative, distributive. `SetTheory/arithmetic_test.ML`:
   the statements, and 2 * 3 = 6.
+  `SetTheory/order.ML`: cancellation and the order of the numbers. `SetTheory/order_test.ML`: its statements.
   `SetTheory/codes.ML`: codes of formulas; each code can be read in only one way. `SetTheory/codes_test.ML`: the statements.
   `SetTheory/provable.ML`: provable formulas and the deduction theorem for propositional logic, now also proved in Stage04.
   `SetTheory/provable_test.ML`: the statements, and an example.
