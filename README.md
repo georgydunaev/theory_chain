@@ -71,6 +71,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   of Stage01, if extensionality and comprehension are provable. `SetTheory/nothing_new_test.ML`: the statement. The steps before
   it: `class_laws.ML` and `atom_laws.ML` (laws of Stage01 for the formulas that say "n is {i | p}"), `translation.ML` (the
   translation of formulas with class terms, which exists and is unique), `class_terms.ML` (putting a class term for a variable).
+  `SetTheory/proof_lists.ML`: proofs as finite lists, for any inductive list of rules: what the rules prove is what occurs in
+  such a list. `SetTheory/proof_lists_test.ML`: the statement for the stages, a small proof, and a list that is none.
   `SetTheory/natural.ML`: the coded logic of Stage01, and tools for proofs about it.
   `SetTheory/hilbert.ML`: small proofs in the coded logics.
   `SetTheory/tools.ML`: small steps for the proofs in this folder.
@@ -80,8 +82,7 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 ## Check
 
     ./check.sh             # everything; stops at the first failure, with a status other than 0
-    ./check.sh kernels     # only the tests of the kernels and SetTheory, without nothing_new.ML: up to 2 minutes
-    ./check.sh all_kernels # these tests with SetTheory/nothing_new.ML: 5 minutes
+    ./check.sh kernels     # only the tests of the kernels and SetTheory: 2 minutes
 
 One theorem, in one folder of the workshop (`cd Stage00/workshop`):
 
