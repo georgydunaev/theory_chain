@@ -13,13 +13,18 @@ struct
     [{variables = [], side = Not False, premises = [], result = zero},
      {variables = ["n"], side = Not False, premises = [Variable "n"], result = after (Variable "n")}]
   val Numbers = Clauses.Least number_clauses
-  (* the function f with f(zero) = a and f(after n) = g(f(n)). a and g: variables, not "n" and "y" *)
+  (* the function f with f(zero) = a and f(after n) = g(f(n)) *)
   fun recursion_clauses (a, g) : Clauses.clause list =
     let
-      val (n, y) = (Variable "n", Variable "y")
+      (* the variables n and y of the second clause, with other names if a or g has them *)
+      val used = variables_of_term a @ variables_of_term g
+      fun name x others = if List.exists (fn z => z = x) used then L.other_than (others @ used) else x
+      val x = name "n" ["y"]
+      val x' = name "y" [x, "n"]
+      val (n, y) = (Variable x, Variable x')
       val next = Names.Value (g, y)
     in [{variables = [], side = Not False, premises = [], result = Names.Ordered (zero, a)},
-        {variables = ["n", "y"], side = And (Set n, And (Set y, Set next)), premises = [Names.Ordered (n, y)],
+        {variables = [x, x'], side = And (Set n, And (Set y, Set next)), premises = [Names.Ordered (n, y)],
          result = Names.Ordered (after n, next)}] end
   fun Recursion (a, g) = Clauses.Least (recursion_clauses (a, g))
 end;
