@@ -15,7 +15,9 @@ val _ =
     val five = (w, f, nf, ff, su)
     val old = List.map v ["u", "f4", "nx", "sx", "old", "ls4", "oc4", "th3"]
     val [u, f4, nx, sx, q, ls4, oc4, th3] = old
-    fun stage n (c, clauses) = test ("what Stage0" ^ n ^ " proves is what occurs in its proofs") (has_proof clauses) (law (c, clauses))
+    fun stage n (c, clauses) = (* c has other names for bound variables than Clauses.Least *)
+      let val p = law (c, clauses)
+      in test ("what Stage0" ^ n ^ " proves is what occurs in its proofs") (Q.replace [] (has_proof clauses) p) p end
     val _ = stage "1" (Sequents five (ls, oc', s), sequent_clauses five (ls, oc', s))
     val _ = stage "2" (Stage02Proofs five (ls, oc', re, s), stage02_clauses five (ls, oc', re, s))
     val _ = stage "3" (Stage03Proofs five (ls, oc', re, le, s), stage03_clauses five (ls, oc', re, le, s))
