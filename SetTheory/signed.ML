@@ -529,13 +529,12 @@ struct
   structure Tools = Tools (structure Before = Before structure S = S val definitions = definitions)
   open Terms S Tools SignedNames
   fun is p th = Q.replace [] th p
-  (* as use, but h may have other names for bound variables than the premise of th *)
-  fun fit h th = case statement th of
-      Implies (p, _) => use (if statement h = p then h else is p h) th | _ => raise Fail "fit"
-  val real_numbers =
-    let
-      val {f, r, s, m, n, i} = SignedNames.reals
-      val known = Subtracted.fractions @ Subtracted.product_of_fractions @ [Subtracted.fractions_distribute]
-      fun real ((_, p), th) = is (List.foldr Forall p signed_names) (List.foldl (fn (h, th) => fit h th) (values th [f, r, s, m, n, i]) known)
-    in ListPair.mapEq real (signed_laws SignedNames.reals, Cuts.general) end
+  val {f, r, s, m, n, i} = SignedNames.reals
+  val laws = List.map (fn th => values th [f, r, s, m, n, i]) Cuts.general
+  (* what is known about fractions, with the names of bound variables of the premises. They are the same for all laws *)
+  val known =
+    let fun renamed (h :: hs, Implies (p, q)) = is p h :: renamed (hs, q) | renamed ([], _) = [] | renamed _ = raise Fail "signed: premises"
+    in renamed (Subtracted.fractions @ Subtracted.product_of_fractions @ [Subtracted.fractions_distribute], statement (hd laws)) end
+  val real_numbers = ListPair.mapEq (fn ((_, p), th) =>
+    is (List.foldr Forall p signed_names) (List.foldl (fn (h, th) => use h th) th known)) (signed_laws SignedNames.reals, laws)
 end;
