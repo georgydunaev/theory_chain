@@ -52,15 +52,18 @@ struct
       Variable y => if y = x then t else s
     | Class (y, p) => if y = x then s else Class (y, substitute (t, x, p))
 
-  fun variables p =
+  (* all variables of p, from left to right, and then those in xs. The list xs is only extended, never copied: large terms *)
+  fun variables_and p xs =
     case p of
-      False => []
-    | In (s, t) => variables_of_term s @ variables_of_term t
-    | Implies (p, q) => variables p @ variables q
-    | Forall (x, p) => x :: variables p
-    | Defined (_, ts) => List.concat (List.map variables_of_term ts)
-  and variables_of_term (Variable x) = [x]
-    | variables_of_term (Class (x, p)) = x :: variables p
+      False => xs
+    | In (s, t) => term_variables_and s (term_variables_and t xs)
+    | Implies (p, q) => variables_and p (variables_and q xs)
+    | Forall (x, p) => x :: variables_and p xs
+    | Defined (_, ts) => List.foldr (fn (t, xs) => term_variables_and t xs) xs ts
+  and term_variables_and (Variable x) xs = x :: xs
+    | term_variables_and (Class (x, p)) xs = x :: variables_and p xs
+  fun variables p = variables_and p []
+  fun variables_of_term t = term_variables_and t []
 
   fun user x = if String.isPrefix "#" x then raise Fail (x ^ " is a variable of the translation") else x
   (* p, if it has no variable of the translation *)

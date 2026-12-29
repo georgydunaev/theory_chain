@@ -19,16 +19,16 @@ struct
       {variables = variables, side = List.foldr And (Not False) (List.map (Set o v) variables @ List.map (fn (a, b) => Not (Equal (value a, value b))) different),
        premises = List.map value premises, result = value result}
 
-    (* programs, before they are coded *)
-    datatype prog = Input | Const of term | Both of prog * prog | Fst | Snd | Seq of prog * prog | If of prog * prog * prog * prog | Go
+    (* programs, before they are coded. Named p is p, but a proof does not look inside *)
+    datatype prog = Input | Const of term | Both of prog * prog | Fst | Snd | Seq of prog * prog | If of prog * prog * prog * prog | Go | Named of prog
     fun coded prog =
       case prog of
         Input => Same_input | Const c => Constant c | Both (a, b) => Two (coded a, coded b) | Fst => First | Snd => Second
-      | Seq (a, b) => Then (coded a, coded b) | If (a, b, c, d) => Test (coded a, coded b, coded c, coded d) | Go => Run
+      | Seq (a, b) => Then (coded a, coded b) | If (a, b, c, d) => Test (coded a, coded b, coded c, coded d) | Go => Run | Named p => coded p
     fun form prog =
       case prog of
         Input => (0, []) | Const c => (1, [c]) | Both (a, b) => (2, [coded a, coded b]) | Fst => (3, []) | Snd => (4, [])
-      | Seq (a, b) => (5, [coded a, coded b]) | If (a, b, c, d) => (6, [coded a, coded b, coded c, coded d]) | Go => (7, [])
+      | Seq (a, b) => (5, [coded a, coded b]) | If (a, b, c, d) => (6, [coded a, coded b, coded c, coded d]) | Go => (7, []) | Named p => form p
     (* the result of the program p for the pair of p and the result of a *)
     fun again (self, a) = Seq (Both (self, Both (self, a)), Go)
     val (yes, no) = (number 1, number 0)
@@ -38,6 +38,30 @@ struct
         val (self, x, l) = (Fst, Seq (Snd, Fst), Seq (Snd, Snd))
         val (tag, first, rest) = (Seq (l, Fst), Seq (l, Seq (Snd, Fst)), Seq (l, Seq (Snd, Snd)))
       in If (l, Const Nil, Const no, If (tag, Const (number 6), If (first, x, Const yes, again (self, Both (x, rest))), Const no)) end
+
+    (* input ((n, values), l): the program for one step after the list l. The variables of a rule are in values as (x1, (x2, ... xn)) *)
+    val (rule_number, rule_values, before_it) = (Seq (Fst, Fst), Seq (Fst, Snd), Snd)
+    fun place n k = if n = 1 then rule_values
+      else let fun down 0 = rule_values | down k = Seq (down (k - 1), Snd) in if k = n - 1 then down k else Seq (down k, Fst) end
+    fun position x (y :: ys) = if x = y then 0 else 1 + position x ys | position x [] = raise Fail ("not a variable of the rule: " ^ x)
+    fun pattern_program xs a =
+      case a of
+        X x => place (List.length xs) (position x xs) | K t => Const t
+      | D (a, b) => Both (pattern_program xs a, pattern_program xs b) | C (n, a) => Both (Const (number n), pattern_program xs a)
+    fun rule_program ({variables = xs, different, premises, result} : rule) =
+      let
+        val last = Both (Const (number 6), Both (pattern_program xs result, before_it))
+        fun premise (a, next) = If (again (Const (coded look), Both (pattern_program xs a, before_it)), Const yes, next, Const Nil)
+        fun two ((a, b), next) = If (pattern_program xs a, pattern_program xs b, Const Nil, next)
+      in List.foldr two (List.foldr premise last premises) different end
+    fun step_program rules =
+      let fun all _ [] = Const Nil | all n (r :: rs) = If (rule_number, Const (number n), rule_program r, all (n + 1) rs) in all 0 rules end
+    (* input (self, steps), the last step first *)
+    fun loop_program rules =
+      let val (self, s) = (Fst, Snd)
+      in If (s, Const Nil, Const Nil, If (Seq (s, Fst), Const (number 6),
+           Seq (Both (Seq (s, Seq (Snd, Fst)), again (self, Seq (s, Seq (Snd, Snd)))), Named (step_program rules)), Const Nil)) end
+    fun checker rules = let val loop = Const (coded (loop_program rules)) in again (loop, Input) end
   end
 end;
 
@@ -45,9 +69,9 @@ functor Checker (structure Before : STAGE03 structure S : STAGE04 where type sta
                  val definitions : Kernel.theorem list) =
 struct
   structure P = Programs (structure Before = Before structure S = S val definitions = definitions)
-  structure L = ProofLists (structure Before = Before structure S = S val definitions = definitions)
+  structure Lists_ = ProofLists (structure Before = Before structure S = S val definitions = definitions)
   open Terms S P.M.H.Tools.Rules P.M Names P.M.H CodeNames QuantifierNames ProgramNames ProofNames CheckerNames P
-  val oc = L.oc
+  val oc = Lists_.oc
   (* ---- to follow a program step by step ---- *)
   (* what is known about a set: only a term, or that it is a pair *)
   datatype known_value = One of term | Pair_of of known_value * known_value
@@ -57,17 +81,40 @@ struct
   fun add ths ({facts, splits} : state) : state = {facts = ths @ facts, splits = splits}
   val count = ref 0
   fun new_name () = (count := !count + 1; "q.v" ^ Int.toString (!count))
+  (* the fact p *)
+  fun fact ({facts, ...} : state) p = case List.find (fn h => statement h = p) facts of SOME h => h | NONE => by facts p
   fun set_known (state : state) value =
     case value of
-      One t => by (#facts state) (Set t)
+      One t => fact state (Set t)
     | Pair_of (a, b) => by [pair_set (term_of a, term_of b), set_known state a, set_known state b] (Set (term_of value))
   (* the program is a set. constants: their theorems *)
-  fun prog_set constants prog =
+  val known_sets = ref ([] : (term * theorem) list)
+  fun prog_set constants (Named p) = prog_set constants p
+    | prog_set constants prog =
+      case List.find (fn (t, _) => t = coded prog) (!known_sets) of
+        SOME (_, th) => th
+      | NONE =>
     let
       val inner = case prog of
           Both (a, b) => [a, b] | Seq (a, b) => [a, b] | If (a, b, c, d) => [a, b, c, d] | _ => []
       val known = case prog of Const c => constants | _ => List.map (prog_set constants) inner
-    in program_set known (form prog) end
+        val th = program_set known (form prog)
+    in known_sets := (coded prog, th) :: !known_sets; th end
+  (* the facts after a program p that runs no program: from the inner steps only what is about the value t or in splits *)
+  fun runs p = case p of
+      Go => true | Named _ => true | Both (a, b) => runs a orelse runs b | Seq (a, b) => runs a orelse runs b
+    | If (a, b, c, d) => List.exists runs [a, b, c, d] | _ => false
+  fun atoms value = case value of One t => [t] | Pair_of (a, b) => atoms a @ atoms b
+  fun after p t (before_p : state) ({facts, splits} : state) : state =
+    if runs p then {facts = facts, splits = splits}
+    else
+      let
+        val more = List.take (facts, List.length facts - List.length (#facts before_p))
+        val new_splits = List.take (splits, List.length splits - List.length (#splits before_p))
+        val about = List.map Set (List.concat (atoms t :: List.map (fn (_, (a, b), _) => atoms a @ atoms b) new_splits))
+        fun is_test h = case statement h of Defined _ => true | Implies (Defined _, False) => true | _ => false
+      in {facts = List.filter (fn h => is_test h orelse List.exists (fn p => p = statement h) about) more @ #facts before_p, splits = splits} end
+
   (* goal, from the fact that y is the result of prog for the value x. proof t (y = t) state: a proof of goal, for each way through
      the program *)
   fun follow constants goal prog (x, y) (state : state) (proof : known_value -> theorem -> state -> theorem) =
@@ -75,13 +122,13 @@ struct
       val xt = term_of x
       val f = form prog
       val sets = set_known state x :: List.map (fn p => prog_set constants p)
-        (case prog of Both (a, b) => [a, b] | Seq (a, b) => [a, b] | If (a, b, c, d) => [a, b, c, d] | _ => []) @
+        (case prog of Named _ => [] | Both (a, b) => [a, b] | Seq (a, b) => [a, b] | If (a, b, c, d) => [a, b, c, d] | _ => []) @
         (case prog of Const _ => constants | _ => [])
-      val law = by (law_for f (xt, y) :: sets @ #facts state) (meaning_formula (meaning_of (f, xt, y)))
+      fun law () = by (law_for f (xt, y) :: fact state (gives (coded prog, xt, y)) :: fact state (Set y) :: sets) (meaning_formula (meaning_of (f, xt, y)))
       fun exists k use_values =
         let val names = List.tabulate (k, fn _ => new_name ())
             val p = case meaning_of (f, xt, y) of There_are (_, p) => p | _ => raise Fail "follow"
-        in with_sets names p law [] (fn rs => fn known =>
+        in with_sets names p (law ()) [] (fn rs => fn known =>
              let
                fun parts h = case statement h of
                    Implies (Implies (p, Implies (q, False)), False) => parts (and_left h) @ parts (and_right h) | _ => [h]
@@ -91,47 +138,52 @@ struct
         case x of
           Pair_of (a, b) =>
             exists 1 (fn [s] => (fn known =>
-              let val e = by (pair_parts (term_of a, term_of b) (if first then (y, s) else (s, y)) :: set_known state a :: set_known state b :: known @ #facts state)
+              let val e = by (pair_parts (term_of a, term_of b) (if first then (y, s) else (s, y)) :: set_known state a :: set_known state b :: fact state (Set y) :: known)
                             (Equal (if first then term_of a else term_of b, y))
               in proof (if first then a else b) (turn e) state end) | _ => raise Fail "follow")
         | One t =>
             (case List.find (fn (t', _, _) => t' = t) (#splits state) of
                SOME (_, (a, b), e) =>
-                 let val fact = Q.replace [turn e] (by (#facts state) (gives (coded prog, t, y))) (gives (coded prog, term_of (Pair_of (a, b)), y))
+                 let val fact = Q.replace [turn e] (fact state (gives (coded prog, t, y))) (gives (coded prog, term_of (Pair_of (a, b)), y))
                  in follow constants goal prog (Pair_of (a, b), y) (add [fact] state) proof end
              | NONE => exists 1 (fn [s] => (fn known =>
                  let val split = if first then (One y, One s) else (One s, One y)
                      val e = by known (Equal (t, term_of (Pair_of split)))
                  in proof (One y) (Q.reflexive y) {facts = known @ #facts state, splits = (t, split, e) :: #splits state} end) | _ => raise Fail "follow"))
     in case prog of
-         Input => proof x law state
-       | Const c => proof (One c) law state
+         Named _ => proof (One y) (Q.reflexive y) state
+       | Input => proof x (law ()) state
+       | Const c => proof (One c) (law ()) state
        | Fst => part true
        | Snd => part false
        | Both (a, b) => exists 2 (fn [r, s] => (fn known =>
-           follow constants goal a (x, r) (add known state) (fn t => fn e => fn state =>
-             follow constants goal b (x, s) state (fn u => fn e' => fn state =>
-               let val y_is = by known (Equal (y, Ordered (r, s)))
-               in proof (Pair_of (t, u)) (Q.transitive y_is (Q.equal [e, e'] (Ordered (r, s), Ordered (term_of t, term_of u)))) state end))) | _ => raise Fail "follow")
+           follow constants goal a (x, r) (add known state) (fn t => fn e => fn state' =>
+             let val state = after a t (add known state) state' in
+             follow constants goal b (x, s) state (fn u => fn e' => fn state' =>
+               let val state = after b u state state' val y_is = by known (Equal (y, Ordered (r, s)))
+               in proof (Pair_of (t, u)) (Q.transitive y_is (Q.equal [e, e'] (Ordered (r, s), Ordered (term_of t, term_of u)))) state end) end)) | _ => raise Fail "follow")
        | Seq (a, b) => exists 1 (fn [r] => (fn known =>
-           follow constants goal a (x, r) (add known state) (fn t => fn e => fn state =>
-             let val fact = Q.replace [turn e] (by known (gives (coded b, r, y))) (gives (coded b, term_of t, y))
+           follow constants goal a (x, r) (add known state) (fn t => fn e => fn state' =>
+             let val state = after a t (add known state) state'
+                 val fact = Q.replace [turn e] (by known (gives (coded b, r, y))) (gives (coded b, term_of t, y))
              in follow constants goal b (t, y) (add [fact] state) proof end)) | _ => raise Fail "follow")
        | If (a, b, c, d) => exists 2 (fn [r, s] => (fn known =>
            let
              val either = List.last (List.filter (fn h => case statement h of Implies (Implies _, _) => true | _ => false) known)
              val simple = List.filter (fn h => case statement h of In _ => true | Implies (Forall _, _) => true | _ => false) known
            in
-             follow constants goal a (x, r) (add simple state) (fn t => fn e => fn state =>
-               follow constants goal b (x, s) state (fn u => fn e' => fn state =>
+             follow constants goal a (x, r) (add simple state) (fn t => fn e => fn state' =>
+               let val before_b = after a t (add simple state) state' in
+               follow constants goal b (x, s) before_b (fn u => fn e' => fn state' =>
                  let
+                   val state = after b u before_b state'
                    val same = Equal (term_of t, term_of u)
                    val back = discharge (Equal (r, s)) (Q.transitive (turn e) (Q.transitive (assume (Equal (r, s))) e'))
                    val there = discharge same (Q.transitive e (Q.transitive (assume same) (turn e')))
                    val (yes, no) = (And (same, gives (coded c, xt, y)), And (Not same, gives (coded d, xt, y)))
                    val cases = by [either, back, there] (Or (yes, no))
                    fun way h p = discharge h (follow constants goal p (x, y) (add [and_left (assume h), and_right (assume h)] state) proof)
-                 in by [cases, way yes c, way no d] goal end)) end) | _ => raise Fail "follow")
+                 in by [cases, way yes c, way no d] goal end) end) end) | _ => raise Fail "follow")
        | Go =>
            (case x of
               Pair_of (p, a) => exists 2 (fn [r, s] => (fn known =>
@@ -143,17 +195,33 @@ struct
             | One _ => raise Fail "follow: run needs a pair")
     end
 
+  (* the value with all pairs that are known, and (its term = the term of the result) *)
+  fun expand (splits : (term * (known_value * known_value) * theorem) list) value =
+    let
+      fun pair (a, b) =
+        let val ((a', e), (b', e')) = (expand splits a, expand splits b)
+        in (Pair_of (a', b'), Q.equal [e, e'] (Ordered (term_of a, term_of b), Ordered (term_of a', term_of b'))) end
+    in case value of
+         Pair_of (a, b) => pair (a, b)
+       | One t => (case List.find (fn (t', _, _) => t' = t) splits of
+            SOME (_, (a, b), e) => let val (value, e') = pair (a, b) in (value, Q.transitive e e') end
+          | NONE => (value, Q.reflexive t))
+    end
+
   (* ---- the program look: if its result is yes, then x occurs in l ---- *)
-  val numbers = Q.reflexive No_parts :: is (Set Nil) (code_set 5 []) :: List.map number_set [0, 1, 2, 3, 4, 5, 6, 7]
-  val listed = L.listed
+  val numbers = no_parts_set :: is (Set Nil) (code_set 5 []) :: List.map number_set [0, 1, 2, 3, 4, 5, 6, 7]
+  val listed = Lists_.listed
   val Look = coded look
   val look_set = prog_set numbers look
+  (* the result y for the input i, with other bound names than those in the proof, because i may have x and l *)
+  fun look_says (i, y) =
+    let val (x, l) = (v "m.u", v "m.w")
+    in every ["m.u", "m.w"] (chain [Set x, Set l, Equal (i, Ordered (Look, Ordered (x, l))), Equal (y, yes)] (In (Ordered (x, l), oc))) end
   val look_law =
     let
       val (x, l) = (v "m.x", v "m.l")
-      fun says (i, y) = every ["m.x", "m.l"] (chain [Set x, Set l, Equal (i, Ordered (Look, Ordered (x, l))), Equal (y, yes)] (In (Ordered (x, l), oc)))
     in
-      by_recursion (Look, look_set) says (fn (i, y) => fn inner => fn known =>
+      by_recursion (Look, look_set) look_says (fn (i, y) => fn inner => fn known =>
         let
           val hyps = [Set x, Set l, Equal (i, Ordered (Look, Ordered (x, l))), Equal (y, yes)]
           val goal = In (Ordered (x, l), oc)
@@ -162,8 +230,148 @@ struct
           val fact = Q.replace [turn (List.nth (given_here, 2))] (by known (gives (Look, i, y))) (gives (Look, term_of input, y))
           val state = {facts = fact :: List.take (given_here, 2) @ known, splits = []}
           val th = follow numbers goal look (input, y) state (fn t => fn e => fn (state as {facts, splits}) =>
-            let val y_is = Q.transitive (turn e) (List.nth (given_here, 3))     (* the result is yes *)
-            in print "PATH\n"; List.app (fn h => print ("  F " ^ Dbg.f (statement h) ^ "\n")) (y_is :: facts); assume goal end)
+            if term_of t = no then by [Q.transitive (turn e) (List.nth (given_here, 3)), less (0, 1)] goal
+            else case expand splits (One l) of
+              (Pair_of (One tag, Pair_of (One p, One m)), l_is) =>
+                let
+                  val sets = List.map (fn t => by facts (Set t)) [x, p, m] @ [List.nth (given_here, 3)]
+                  val tag_is = by facts (Equal (tag, number 6))
+                  val l_is = Q.transitive l_is (is (Equal (Ordered (tag, Ordered (p, m)), Cons (p, m))) (Q.equal [tag_is] (Ordered (tag, Ordered (p, m)), Ordered (number 6, Ordered (p, m)))))
+                  val in_cons = if term_of t = yes then
+                      let val e = by facts (Equal (p, x)) in Q.replace [turn e] (Lists_.first_in sets (p, m)) (In (Ordered (x, Cons (p, m)), oc)) end
+                    else
+                      let
+                        val input = Ordered (Look, Ordered (x, m))
+                        val all = pair_set (x, m) :: pair_set (Look, Ordered (x, m)) :: look_set :: sets @ facts
+                        val here = by (values inner [input, y] :: all) (look_says (input, y))
+                      in by (values here [x, m] :: Q.reflexive input :: Lists_.later_in sets (x, p, m) :: sets) (In (Ordered (x, Cons (p, m)), oc)) end
+                in Q.replace [l_is] in_cons goal end
+            | _ => raise Fail "look_law")
         in close ["m.x", "m.l"] (given hyps th) end)
     end
+
+  (* ---- one step: if l is a proof list, then the result is one ---- *)
+  val d = Lists_.d
+  val run_of_look = values look_law
+  fun checker_law rules =
+    let
+      val clauses = List.map rule_clause rules
+      val proof_clauses = proof_list_clauses oc clauses
+      val lists = I.assumed d proof_clauses
+      fun constants_of a = case a of X _ => [] | K t => [t] | D (a, b) => constants_of a @ constants_of b | C (_, a) => constants_of a
+      val numbers = look_set :: List.tabulate (Int.max (8, List.length rules), number_set) @ numbers
+      val step = step_program rules
+      val Step = coded step
+      val step_set = prog_set numbers step
+      val nil_in = by [closed_by lists 0 [], code_set 5 []] (In (Nil, d))
+      val outside = Forall ("t", Implies (In (v "t", ev), In (v "t", Results)))
+      val (i, l, y) = (v "m.i", v "m.l", v "m.y")
+      val hyps = [Set i, Set l, Set y, gives (Step, Ordered (i, l), y), In (l, d)]
+      val goal = In (y, d)
+      fun finish t e ({facts, splits} : state) =
+        if term_of t = Nil then Q.replace [e] nil_in goal
+        else
+          let
+            fun find t = List.find (fn (t', _, _) => t' = t) splits
+            fun first t = case find t of SOME (_, (a, _), _) => term_of a | NONE => raise Fail "checker: no pair"
+            fun second t = case find t of SOME (_, (_, b), _) => term_of b | NONE => raise Fail "checker: no pair"
+            fun has p = List.exists (fn h => statement h = p) facts
+            val (n, vs) = (first i, second i)
+            fun number_of k = if has (Equal (n, number k)) then k else number_of (k + 1)
+            val k = number_of 0
+            val {variables, different, premises, result} = List.nth (rules, k)
+            fun parts 1 t = [t] | parts m t = first t :: parts (m - 1) (second t)
+            val xs = case variables of [] => [] | _ => parts (List.length variables) vs
+            fun put a = List.foldl (fn ((x, t), a) => substitute_in_term (t, x, a)) (value a) (ListPair.zipEq (variables, xs))
+            val sets = List.map (fn t => by facts (Set t)) (l :: xs)
+            fun set a = case a of X _ => by sets (Set (put a)) | K t => by numbers (Set t)
+              | D (a, b) => by [pair_set (put a, put b), set a, set b] (Set (Ordered (put a, put b)))
+              | C (n, a) => by [pair_set (number n, put a), number_set n, set a] (Set (Ordered (number n, put a)))
+            (* the premise was found in l *)
+            fun premise a =
+              let
+                val t = put a
+                val input = Ordered (Look, Ordered (t, l))
+                val r = case List.find (fn r => has (gives (Look, input, r))) (yes_values ()) of
+                    SOME r => r | NONE => raise Fail "checker: the premise was not looked up"
+                val all = pair_set (t, l) :: pair_set (Look, Ordered (t, l)) :: set a :: look_set :: sets @ facts
+                val run = by (values (assume outside) [Triple (Look, input, r)] :: facts) (In (Triple (Look, input, r), Results))
+                val here = by (run_of_look [input, r] :: run :: all) (look_says (input, r))
+              in by (values here [t, l] :: Q.reflexive input :: all) (In (Ordered (t, l), oc)) end
+            (* the terms r with (r = yes) *)
+            and yes_values () = List.mapPartial (fn h => case statement h of
+                Defined (_, [r, t]) => if t = yes andalso statement h = Equal (r, yes) then SOME r else NONE | _ => NONE) facts
+            val found = List.map premise premises
+            val sets = List.map set (result :: premises) @ sets
+            val r = put result
+            val longer = Cons (r, l)
+            val th = by (closed_by lists (k + 1) (xs @ [l]) :: code_set 6 [r, l] :: found @ sets @ facts) (In (longer, d))
+          in Q.replace [Q.transitive e (is (Equal (term_of t, longer)) (Q.reflexive longer))] th goal end
+      val step_law =
+        let val known = List.map assume (hyps @ [outside])
+        in close ["m.i", "m.l", "m.y"] (given hyps (follow numbers goal step (Pair_of (One i, One l), y) {facts = known @ numbers, splits = []} finish)) end
+      (* ---- all steps: the result is a proof list. As look_says, for the input (loop, s) ---- *)
+      val loop = loop_program rules
+      val Loop = coded loop
+      val loop_set = prog_set numbers loop
+      val numbers = loop_set :: step_set :: numbers
+      fun loop_says (i, y) = Forall ("m.v", chain [Set (v "m.v"), Equal (i, Ordered (Loop, v "m.v"))] (In (y, d)))
+      val loop_law = by_recursion (Loop, loop_set) loop_says (fn (i, y) => fn inner => fn known =>
+        let
+          val s = v "m.s"
+          val hyps = [Set s, Equal (i, Ordered (Loop, s))]
+          val goal = In (y, d)
+          val [s_set, i_is] = List.map assume hyps
+          val run = Q.replace [turn i_is] (List.nth (known, 3)) (gives (Loop, Ordered (Loop, s), y))
+          val th = follow numbers goal loop (Pair_of (One Loop, One s), y) {facts = run :: s_set :: known @ numbers, splits = []} (fn t => fn e => fn state =>
+            if term_of t = Nil then Q.replace [e] nil_in goal
+            else
+              let
+                fun parts t = case List.find (fn (t', _, _) => t' = t) (#splits state) of
+                    SOME (_, (a, b), _) => (term_of a, term_of b) | NONE => raise Fail "checker: no pair"
+                val (one, rest) = parts (#2 (parts s))
+                (* the inner run gave r for the other steps *)
+                val inner_input = Ordered (Loop, rest)
+                val r = valOf (List.find (fn r => List.exists (fn h => statement h = gives (Loop, inner_input, r)) (#facts state))
+                  (List.mapPartial (fn h => case statement h of Implies (Forall (_, Implies (In (r, _), _)), _) => SOME r | _ => NONE) (#facts state)))
+                val sets = List.map (fn t => fact state (Set t)) [one, rest, r, y] @ [pair_set (Loop, rest), loop_set]
+                val here = by (values inner [inner_input, r] :: fact state (In (Triple (Loop, inner_input, r), gd)) :: sets) (loop_says (inner_input, r))
+                val r_in = by (values here [rest] :: Q.reflexive inner_input :: sets) (In (r, d))
+              in by (values step_law [one, r, y] :: fact state (gives (Step, Ordered (one, r), y)) :: r_in :: sets) goal end)
+        in is (loop_says (i, y)) (close ["m.s"] (given hyps th)) end)
+      (* ---- the checker ---- *)
+      val check = checker rules
+      val Check = coded check
+      val check_set = prog_set numbers check
+      val check_law =
+        let
+          val s = v "m.s"
+          val hyps = [Set s, Set y, gives (Check, s, y)]
+          val th = follow numbers (In (y, d)) check (One s, y) {facts = List.map assume (hyps @ [outside]) @ numbers, splits = []} (fn t => fn e => fn state =>
+            let
+              val input = Ordered (Loop, s)
+              val run = by (values (assume outside) [Triple (Loop, input, y)] :: #facts state) (In (Triple (Loop, input, y), Results))
+              val here = by [values loop_law [input, y], run, pair_set (Loop, s), loop_set, assume (Set s), assume (Set y)] (loop_says (input, y))
+            in by [values here [s], Q.reflexive input, assume (Set s)] (In (y, d)) end)
+        in close ["m.s", "m.y"] (given hyps th) end
+      (* what occurs in the result follows from the rules *)
+      val x = v "m.x"
+      val s = v "m.s"
+      val final =
+        let
+          val hyps = [Set s, Set y, Set x, gives (Check, s, y), In (Ordered (x, y), oc)]
+          val {sound, ...} = Lists_.laws clauses
+          val known = List.map assume hyps
+          val y_in = by (values check_law [s, y] :: known) (In (y, d))
+        in close ["m.s", "m.y", "m.x"] (given hyps (by (values (values sound [y]) [x] :: y_in :: known) (In (x, Lists_.here)))) end
+      val th = values (for_results (discharge outside final)) [AllSets]
+      val th = use (is (case statement th of Implies (h, _) => h | _ => raise Fail "checker") (values outer [AllSets])) th
+      val th = List.foldl (fn (m, th) => with_class m th) th (List.map M.meaning
+        [("pf.c", Clauses.Least clauses, clauses), ("pf.d", Clauses.Least proof_clauses, proof_clauses), ("pf.oc", Listed, listed_clauses)])
+    in is (checked_is_proved rules) th end
+  (* for sets s, y, x: if y is the result of the checker for the steps s, and x occurs in y, then x follows from the rules *)
+  and checked_is_proved rules =
+    let val (s, y, x) = (v "m.s", v "m.y", v "m.x")
+    in every ["m.s", "m.y", "m.x"] (chain [Set s, Set y, Set x, In (Triple (coded (checker rules), s, y), Results), In (Ordered (x, y), Listed)]
+         (In (x, Clauses.Least (List.map rule_clause rules)))) end
 end;
