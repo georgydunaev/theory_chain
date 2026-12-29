@@ -62,6 +62,13 @@ struct
       in If (s, Const Nil, Const Nil, If (Seq (s, Fst), Const (number 6),
            Seq (Both (Seq (s, Seq (Snd, Fst)), again (self, Seq (s, Seq (Snd, Snd)))), Named (step_program rules)), Const Nil)) end
     fun checker rules = let val loop = Const (coded (loop_program rules)) in again (loop, Input) end
+
+    (* sets that are written out: numbers, the empty class, pairs, and programs *)
+    datatype tree = Number of int | Nothing | Pair_tree of tree * tree | Program of prog
+    fun tree_term t = case t of
+        Number n => number n | Nothing => No_parts | Pair_tree (a, b) => Ordered (tree_term a, tree_term b) | Program p => coded p
+    val nil_tree = Pair_tree (Number 5, Nothing)
+    fun cons_tree (a, l) = Pair_tree (Number 6, Pair_tree (a, l))
   end
 end;
 
@@ -374,4 +381,83 @@ struct
     let val (s, y, x) = (v "m.s", v "m.y", v "m.x")
     in every ["m.s", "m.y", "m.x"] (chain [Set s, Set y, Set x, In (Triple (coded (checker rules), s, y), Results), In (Ordered (x, y), Listed)]
          (In (x, Clauses.Least (List.map rule_clause rules)))) end
+
+  (* ---- to run a program: a proof of its result, for an input that is written out. The steps are clauses, so no search is needed.
+     The proof assumes the clauses for ev, and that gd has all sets. programs: the programs that may be constants ---- *)
+  val all_in_gd = Forall ("t", Implies (Set (v "t"), In (v "t", gd)))
+  fun run_program programs prog input =
+    let
+      val constant_sets = List.map (fn p => prog_set numbers p) programs
+      fun tree_set t = case t of
+          Number n => number_set n | Nothing => no_parts_set | Program p => prog_set (constant_sets @ numbers) p
+        | Pair_tree (a, b) => by [pair_set (tree_term a, tree_term b), tree_set a, tree_set b] (Set (tree_term t))
+      (* a constant of a program *)
+      fun constant c =
+        if c = Nil then nil_tree
+        else case List.find (fn p => coded p = c) programs of
+            SOME p => Program p
+          | NONE => if c = No_parts then Nothing else
+              let fun find n = if n > 100 then raise Fail "run_program: a constant that is not known" else if c = number n then Number n else find (n + 1) in find 0 end
+      (* two trees are different *)
+      fun differ (Number i, Number j) =
+            if i < j then less (i, j) else let val e = Equal (number i, number j) in discharge e (by [less (j, i), turn (assume e)] False) end
+        | differ (s as Pair_tree (a, b), t as Pair_tree (a', b')) =
+            let val e = Equal (tree_term s, tree_term t)
+                val one = if a <> a' then differ (a, a') else differ (b, b')
+            in by (pair_parts (tree_term a, tree_term b) (tree_term a', tree_term b') :: one :: List.map tree_set [a, b, a', b']) (Not e) end
+        | differ _ = raise Fail "run_program: can not see that these are different"
+      fun same (a, b) = tree_term a = tree_term b
+      fun run prog x =
+        let
+          val f = coded prog
+          val xt = tree_term x
+          fun done i ts y more =
+            let val yt = tree_term y
+            in (y, by (closed_by results i ts :: pair_set (xt, yt) :: pair_set (f, Ordered (xt, yt)) :: prog_set (constant_sets @ numbers) prog ::
+                       tree_set x :: tree_set y :: more) (gives (f, xt, yt))) end
+          fun sets ps = List.map (prog_set (constant_sets @ numbers)) ps
+        in case prog of
+             Named p => run p x
+           | Input => done 0 [xt] x []
+           | Const c =>
+               let val y = constant c
+                   val th = by (closed_by results 1 [c, xt] :: pair_set (xt, c) :: pair_set (f, Ordered (xt, c)) :: prog_set (constant_sets @ numbers) prog ::
+                                [tree_set x, is (Set c) (tree_set y)]) (gives (f, xt, c))
+               in (y, is (gives (f, xt, tree_term y)) th) end
+           | Fst => (case x of Pair_tree (a, b) => done 3 [tree_term a, tree_term b] a [tree_set b] | _ => raise Fail "run_program: no pair")
+           | Snd => (case x of Pair_tree (a, b) => done 4 [tree_term a, tree_term b] b [tree_set a] | _ => raise Fail "run_program: no pair")
+           | Both (a, b) =>
+               let val ((r, one), (s, two)) = (run a x, run b x)
+               in done 2 [coded a, coded b, xt, tree_term r, tree_term s] (Pair_tree (r, s)) (one :: two :: tree_set r :: tree_set s :: sets [a, b]) end
+           | Seq (a, b) =>
+               let val (r, one) = run a x val (y, two) = run b r
+               in done 5 [coded a, coded b, xt, tree_term r, tree_term y] y (one :: two :: tree_set r :: sets [a, b]) end
+           | If (a, b, c, d) =>
+               let val ((r, one), (s, two)) = (run a x, run b x)
+                   val (rt, st) = (tree_term r, tree_term s)
+               in if same (r, s) then
+                    let val (y, three) = run c x
+                    in done 6 [coded a, coded b, coded c, coded d, xt, rt, tree_term y] y (one :: two :: three :: tree_set r :: sets [a, b, c, d]) end
+                  else
+                    let val (y, three) = run d x
+                    in done 7 [coded a, coded b, coded c, coded d, xt, rt, st, tree_term y] y
+                         (one :: two :: three :: differ (r, s) :: tree_set r :: tree_set s :: sets [a, b, c, d]) end end
+           | Go =>
+               (case x of
+                  Pair_tree (Program p, a) =>
+                    let val (y, one) = run p a
+                        val (pt, at, yt) = (coded p, tree_term a, tree_term y)
+                    in done 8 [pt, at, yt] y [one, tree_set a, prog_set (constant_sets @ numbers) p, pair_set (at, yt), pair_set (pt, Ordered (at, yt)),
+                         values (assume all_in_gd) [Triple (pt, at, yt)]] end
+                | _ => raise Fail "run_program: no program to run")
+        end
+    in run prog input end
+  (* the same as a theorem about Results *)
+  fun result_of programs prog input =
+    let
+      val (y, th) = run_program programs prog input
+      val th = values (for_results (discharge all_in_gd th)) [AllSets]
+      val all = generalisation "t" (discharge (Set (v "t")) (by [N.member (v "t", AllSets), assume (Set (v "t"))] (In (v "t", AllSets))))
+      val th = use (is (case statement th of Implies (h, _) => h | _ => raise Fail "result_of") all) th
+    in (y, is (In (Triple (coded prog, tree_term input, tree_term y), Results)) th) end
 end;
