@@ -1,5 +1,5 @@
-(* theory_chain/SetTheory/stage_checkers_test.ML: what the rules for the checker of Stage01 and of Stage02 prove. Load after
-   stage_checkers.ML and ../Stage01/kernel_test.ML (check, finish). For Stage03 see stage03_checker_test.ML. *)
+(* theory_chain/SetTheory/stage_checkers_test.ML: what the rules for the checker of Stage01, Stage02 and Stage03 prove. Load
+   after stage_checkers.ML and ../Stage01/kernel_test.ML (check, finish). For Stage04 see stage04_checker_test.ML. *)
 functor CheckRules (val stage : int val Provable : Terms.term) =
 struct
   structure C = StageChecker (structure Before = Stage03 structure S = Stage04 val definitions = [] val stage = stage)
@@ -16,4 +16,5 @@ struct
 end;
 structure One = CheckRules (val stage = 1 val Provable = SequentNames.Stage01Theorems Names.AllSets (Terms.Variable "s"));
 structure Two = CheckRules (val stage = 2 val Provable = ReplacementNames.Stage02Theorems Names.AllSets (Terms.Variable "s"));
+structure Three = CheckRules (val stage = 3 val Provable = LeibnizNames.Stage03Theorems Names.AllSets (Terms.Variable "s"));
 val _ = finish ();

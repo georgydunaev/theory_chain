@@ -79,9 +79,9 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   `SetTheory/checker.ML`: from any list of rules, a program that checks proofs, and the theorem that all it accepts follows from
   the rules. `SetTheory/checker_test.ML`: the theorem for a small list of rules, a proof that the program accepts, and one that it
   refuses.
-  `SetTheory/stage_checkers.ML`: the rules of Stage01, Stage02 and Stage03 for this program, and the theorem that all it accepts
-  is provable in the stage. `SetTheory/stage_checkers_test.ML`: what the rules of Stage01 and Stage02 prove.
-  `SetTheory/stage03_checker_test.ML`: the statement for Stage03, a small proof that the program accepts, and the theorem that
+  `SetTheory/stage_checkers.ML`: the rules of the four stages for this program, and the theorem that all it accepts is provable
+  in the stage. `SetTheory/stage_checkers_test.ML`: what the rules of Stage01 to Stage03 prove.
+  `SetTheory/stage04_checker_test.ML`: the statement for Stage04, a small proof that the program accepts, and the theorem that
   follows from this run.
   `SetTheory/natural.ML`: the coded logic of Stage01, and tools for proofs about it.
   `SetTheory/hilbert.ML`: small proofs in the coded logics.
