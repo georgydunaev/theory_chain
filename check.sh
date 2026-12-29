@@ -39,7 +39,7 @@ set_theory() {     # FILE...: after the files of the stages
     $P/language.ML $P/kernel.ML $P/rules.ML $P/tautology.ML $P/equality.ML $P/named_terms.ML $P/to_stage03.ML $P/without_names.ML \
     tools.ML relations.ML inductive.ML "$@"
 }
-set_theory relations_test.ML &
+set_theory tools_test.ML relations_test.ML &
 jobs="$jobs $!"
 set_theory numbers.ML numbers_test.ML arithmetic.ML arithmetic_test.ML &
 jobs="$jobs $!"
