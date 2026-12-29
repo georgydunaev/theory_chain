@@ -5,29 +5,46 @@ set -e
 cd "$(dirname "$0")"
 kernel_test() {    # FOLDER FILE...
   folder=$1; shift
-  echo "@@kernel tests of $folder"
+  for last in "$@"; do :; done
   uses=$(for f in "$@"; do echo "val _ = PolyML.use \"$f\";"; done)
-  if out=$(cd "$folder" && echo "$uses" | poly -q --error-exit 2>&1); then echo "$out" | grep '^KERNEL_TEST_PASSED'
-  else echo "$out" | grep -v '^ok ' | tail -n 30; exit 1; fi
+  if out=$(cd "$folder" && echo "$uses" | poly -q --error-exit 2>&1); then echo "@@kernel tests of $folder, $last: $(echo "$out" | grep -c '^KERNEL_TEST_PASSED') files passed"
+  else echo "@@kernel tests of $folder, $last: failed"; echo "$out" | grep -v '^ok ' | tail -n 30; exit 1; fi
 }
-kernel_test Stage00 kernel.ML kernel_test.ML
-kernel_test Stage01 ../Stage00/kernel.ML kernel.ML to_stage00.ML kernel_test.ML derived.ML derived_test.ML
+jobs=
+kernel_test Stage00 kernel.ML kernel_test.ML &
+jobs="$jobs $!"
+kernel_test Stage01 ../Stage00/kernel.ML kernel.ML to_stage00.ML kernel_test.ML derived.ML derived_test.ML &
+jobs="$jobs $!"
 kernel_test Stage02 ../Stage00/kernel.ML ../Stage01/kernel.ML ../Stage01/to_stage00.ML ../Stage01/kernel_test.ML \
   ../Stage01/derived.ML ../Stage01/derived_test.ML kernel.ML to_stage01.ML kernel_test.ML \
-  without_definitions.ML without_definitions_test.ML
+  without_definitions.ML without_definitions_test.ML &
+jobs="$jobs $!"
 kernel_test Stage03 ../Stage00/kernel.ML ../Stage01/kernel.ML ../Stage01/to_stage00.ML ../Stage01/kernel_test.ML \
   ../Stage01/derived.ML ../Stage02/kernel.ML ../Stage02/to_stage01.ML ../Stage01/derived_test.ML ../Stage02/kernel_test.ML \
-  kernel.ML to_stage02.ML equality.ML kernel_test.ML
+  kernel.ML to_stage02.ML equality.ML kernel_test.ML &
+jobs="$jobs $!"
 kernel_test Stage04 ../Stage00/kernel.ML ../Stage01/kernel.ML ../Stage01/to_stage00.ML ../Stage01/kernel_test.ML \
   ../Stage01/derived.ML ../Stage02/kernel.ML ../Stage02/to_stage01.ML ../Stage01/derived_test.ML ../Stage02/kernel_test.ML \
   ../Stage03/kernel.ML ../Stage03/to_stage02.ML ../Stage03/equality.ML ../Stage03/kernel_test.ML \
-  language.ML kernel.ML rules.ML tautology.ML equality.ML named_terms.ML to_stage03.ML without_names.ML kernel_test.ML
+  language.ML kernel.ML rules.ML tautology.ML equality.ML named_terms.ML to_stage03.ML without_names.ML kernel_test.ML &
+jobs="$jobs $!"
 P=../Stage04
-kernel_test SetTheory ../Stage00/kernel.ML ../Stage01/kernel.ML ../Stage01/to_stage00.ML ../Stage01/kernel_test.ML \
-  ../Stage01/derived.ML ../Stage02/kernel.ML ../Stage02/to_stage01.ML ../Stage03/kernel.ML ../Stage03/equality.ML \
-  $P/language.ML $P/kernel.ML $P/rules.ML $P/tautology.ML $P/equality.ML $P/named_terms.ML $P/to_stage03.ML $P/without_names.ML \
-  tools.ML relations.ML inductive.ML numbers.ML arithmetic.ML codes.ML \
-  relations_test.ML numbers_test.ML arithmetic_test.ML codes_test.ML
+set_theory() {     # FILE...: after the files of the stages
+  kernel_test SetTheory ../Stage00/kernel.ML ../Stage01/kernel.ML ../Stage01/to_stage00.ML ../Stage01/kernel_test.ML \
+    ../Stage01/derived.ML ../Stage02/kernel.ML ../Stage02/to_stage01.ML ../Stage03/kernel.ML ../Stage03/equality.ML \
+    $P/language.ML $P/kernel.ML $P/rules.ML $P/tautology.ML $P/equality.ML $P/named_terms.ML $P/to_stage03.ML $P/without_names.ML \
+    tools.ML relations.ML inductive.ML "$@"
+}
+set_theory relations_test.ML &
+jobs="$jobs $!"
+set_theory numbers.ML numbers_test.ML arithmetic.ML arithmetic_test.ML &
+jobs="$jobs $!"
+set_theory numbers.ML codes.ML codes_test.ML provable.ML provable_test.ML &
+jobs="$jobs $!"
+# the tests above run at the same time; wait for each, and stop if one failed
+failed=0
+for job in $jobs; do wait "$job" || failed=1; done
+[ $failed = 0 ] || { echo KERNEL_TESTS_FAILED; exit 1; }
 [ "$1" = kernels ] && exit 0
 workshop() {       # COMMAND of Stage00/workshop, with its arguments
   echo "@@$*"

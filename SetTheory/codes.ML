@@ -127,8 +127,7 @@ struct
   (* ---- the propositional formulas ---- *)
   val w = v "w"
   val formulas = Formulas w
-  val formulas_defined = ListPair.mapEq (fn (p, th) => generalisation "w" (is p th))
-    (Clauses.hypotheses formulas (formula_clauses w), M.I.defined (formula_clauses w))
+  val formulas_defined = List.map (generalisation "w") (M.I.defined formulas (formula_clauses w))
   val formulas_closed = List.take (formulas_defined, List.length (formula_clauses w))
   val parts_of_to =
     let

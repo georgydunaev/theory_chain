@@ -55,6 +55,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   `SetTheory/arithmetic.ML`: addition and multiplication: commutative, associative, distributive. `SetTheory/arithmetic_test.ML`:
   the statements, and 2 * 3 = 6.
   `SetTheory/codes.ML`: codes of formulas; each code can be read in only one way. `SetTheory/codes_test.ML`: the statements.
+  `SetTheory/provable.ML`: provable formulas and the deduction theorem for propositional logic, now also proved in Stage04.
+  `SetTheory/provable_test.ML`: the statements, and an example.
   `SetTheory/tools.ML`: small steps for the proofs in this folder.
 - `Stage04/to_stage03.ML`: proofs with class terms, turned into proofs in Stage03.
 - `Stage00_equality_first_stopped/`: earlier work on a first theorem about `=`, with its own copy of the tools.
