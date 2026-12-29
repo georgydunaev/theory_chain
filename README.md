@@ -43,6 +43,10 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 - `Stage04/rules.ML`: derived rules, for example for the elements of a class term. Need not be trusted.
 - `Stage04/equality.ML`: the rules for `=` between terms, and replacement of equal terms and equivalent formulas, also inside
   class terms. Need not be trusted.
+- `Stage04/named_terms.ML`: names for terms: the empty class, `{a, b}`, `(a, b)`, "the only y with ...", `f(x)`, and their first
+  theorems. Need not be trusted.
+- `Stage04/without_names.ML`: turns proofs with defined names, for example "=" between class terms, into proofs without them. Need
+  not be trusted.
 - `Stage04/to_stage03.ML`: proofs with class terms, turned into proofs in Stage03.
 - `Stage00_equality_first_stopped/`: earlier work on a first theorem about `=`, with its own copy of the tools.
 

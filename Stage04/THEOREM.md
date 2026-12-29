@@ -91,14 +91,35 @@ The theorems have these conditions about the codes, besides those of the coded S
   `discharge` and `generalisation`, so they are no rules of their own.
 - It refuses every variable that begins with `#`. So these variables of Stage03 are not in Stage04, as the theorem needs.
 - It takes only theorems of Stage03 without assumptions.
-- *Defined names:* the coded logic has none, as in the stages before. The kernel allows class terms as their parameters. The
-  theorem says nothing about this case by itself; the proof on paper treats `d(s, t)` like any other atom, and `to_stage03.ML`
-  translates such proofs, if it gets the definition of d. This also concerns `(s = t)` for class terms, since `=` is a defined
-  name.
+- *Defined names:* the coded logic has none, as in the stages before. The kernel allows class terms as their parameters. The next
+  section removes the names from a proof first.
 
 The language is a decision that can still be changed: Stage04 has *a language of its own*, so the kernels of Stage00 to Stage03
-stay as they are, and the first stages refuse class terms. The price is below, in point 1. The other way was class terms in
+stay as they are, and the first stages refuse class terms. The price: derived rules
+are written again for Stage04. The other way was class terms in
 `Language` of Stage00: everything is written once, but the first stages have a feature that they must refuse.
+
+## Defined names
+
+`(s = t)` and other defined names may have class terms as parameters. For a formula φ let φ° be φ without names: each
+`d(t₁, ..., tₙ)` becomes the template of d with `t₁°, ..., tₙ°` for its parameters. The template is the definition of d, itself
+without names, with new bound variables that no formula of the user has. Conditions of class terms are changed in the same way.
+
+**Theorem.** If `Γ ⊢ φ` in Stage04 with names, then `Γ° ⊢ φ°` in Stage04 without names.
+
+*Proof.* Induction over the proof.
+- `°` commutes with `⊥`, `→`, `∀` and class terms, and φ° has the free variables of φ, except those of parameters that a definition
+  does not use. So each rule, `¬¬φ → φ` and the law of class terms become the same step.
+- `((∀x φ) → φ[t/x])`: t° is free for x in φ°, because the bound variables of templates are not in t°. And `(φ[t/x])°` is `φ°[t°/x]`. In
+  an atom both put `tᵢ°[t°/x]` for the i-th parameter.
+- A theorem of Stage03 with names: the same argument for the stages before; see `../Stage00/DEFINITIONS.md`. A definition
+  `(∀x₁...∀xₙ (d(x₁, ..., xₙ) ↔ φ))` becomes an equivalence of two formulas that differ only in the names of bound variables. ∎
+
+If φ has no names, φ° is φ. So with `nothing_new` above: a formula without names and class terms that Stage04 proves is a theorem of
+Stage03 already, even if the proof uses `=` between class terms.
+
+`without_names.ML` is this proof as a program. After it, `to_stage03.ML` removes the class terms; the tests do both steps.
+*This theorem is proved on paper and not inside Stage00*, as for the names of Stage00.
 
 ## Replacement and equality
 
@@ -110,9 +131,16 @@ nothing new must be trusted, and Stage04 needs no further theorem:
 - `{x | φ} = {x | ψ}` follows from `(∀x (φ ↔ ψ))` by the law of class terms, since both classes have the same elements.
 - A premise used inside `∀x` or `{x | ...}` must not have x free in its assumptions. The kernel checks this at each generalisation.
 
+Bound variables may have other names in χ'. `put` is the rule for `∀` without a condition on names: it gives new names to bound
+variables where this is necessary.
+
+## Names for terms
+
+`named_terms.ML` has `∅`, `{s, t}`, `{t}`, `(s, t)`, `∪`, `∩`, `\`, "the only y with φ" and `f(t)`. They are functions that build a
+class term, and no symbols of the language, so they need no theorem. "The only y with φ" is `{z | ∃y (φ ∧ (z ∈ y))}`. If exactly one
+class c has φ, this term is equal to c (`the_only`). `f(t)` is the only y with `((t, y) ∈ f)`.
+
 ## What is missing
 
-1. The derived rules for `or` and `exists` for formulas with class terms. The programs for the old formulas
-   (`../Stage01/derived.ML`) must be written again or made general. `rules.ML` has `and`, and the elements of a class term.
-2. Names for terms: `∅`, `{a, b}`, `f(x)`. A function that builds the term is enough at first; a symbol in the language needs its
-   own theorem.
+1. Symbols of the language for terms, with parameters. They would make formulas shorter, and need their own theorem.
+2. The theorem about defined names inside Stage00.

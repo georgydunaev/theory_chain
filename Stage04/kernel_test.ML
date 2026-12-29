@@ -1,6 +1,7 @@
 (* theory_chain/Stage04/kernel_test.ML: right steps that must succeed and wrong steps that must fail, in the kernel of
    Stage04 and in the translations to Stage03, Stage02 and Stage00. Load after ../Stage03/kernel_test.ML, kernel.ML,
-   rules.ML, equality.ML and to_stage03.ML. *)
+   rules.ML, equality.ML, named_terms.ML, to_stage03.ML and
+   without_names.ML. *)
 (* reflexive: (x = x) for the variable a, in the stage before. translated: the result of the translation is right *)
 functor TermProofs (structure C : STAGE04 val reflexive : C.stage03 val assumed : C.stage03 val translated : C.theorem -> bool) =
 struct
@@ -122,6 +123,13 @@ struct
         replaced "of a variable by a term, with v0 as a bound variable" [assume (Equal (x, t))] [Equal (x, t)]
           (Forall ("v0", In (Variable "v0", x)), Forall ("v0", In (Variable "v0", t)));
         test "a formula and an equality" (is [st, In (s, b)] (In (t, b)) (Q.replace [assume st] (assume (In (s, b))) (In (t, b))));
+        replaced "of nothing but the names of bound variables" [] []
+          (Forall ("x", Not (Forall ("y", In (x, y)))), Forall ("y", Not (Forall ("x", In (y, x)))));
+        replaced "with other bound variables of class terms" [premise] [] (In (s, b), In (Class ("y", Not (Not (In (y, a)))), b));
+        test "a term that is not free for the variable: new names first"
+          (let val th = Q.put a (assume (Forall ("x", Forall ("a", In (x, a)))))
+           in statement th <> Forall ("a", In (a, a)) andalso is [Forall ("x", Forall ("a", In (x, a)))] (Forall ("z", In (a, z))) (Q.replace [] th (Forall ("z", In (a, z)))) end);
+        fails "another name that captures a variable" (fn () => Q.equivalent [] (Forall ("x", In (x, a)), Forall ("a", In (a, a))));
         fails "replacement under a quantifier that binds a variable of the assumption" (fn () => Q.equivalent [xy] (Forall ("y", In (x, y)), Forall ("y", In (y, y))));
         fails "... in a class term" (fn () => Q.equal [xy] (Class ("y", In (x, y)), Class ("y", In (y, y))));
         fails "replacement without a premise" (fn () => Q.equivalent [] (In (s, b), In (r, b)));
@@ -134,18 +142,66 @@ struct
       end
   end
 end;
+
+(* the derived rules for "or" and "exists", and names for terms *)
+functor NamesOfTerms (structure Before : STAGE03 structure C : STAGE04 where type stage03 = Before.theorem
+                      val translated : C.theorem -> bool) =
+struct
+  structure N = NamedTerms (structure Before = Before structure S = C val definitions = [part_definition])
+  structure Rules = TermRules (C)
+  local
+    open Terms C Names Rules
+    val [a, b, x, y, z] = List.map Variable ["a", "b", "x", "y", "z"]
+    fun is g f th = List.all (fn p => List.exists (fn q => q = p) g) (assumptions th) andalso statement th = f andalso translated th
+    val t = Class ("z", In (z, a))
+    val (p, q) = (In (t, a), In (t, b))
+    fun sets (s, t) r = Implies (Set s, Implies (Set t, r))
+  in
+    fun rules system =
+      let
+        fun test name ok = check (system ^ ": " ^ name) ok
+        fun fails name f = test (name ^ " is refused") (refused f)
+        fun turned (p, q) = discharge p (or_right q (assume p))
+      in
+        test "(p or q) gives (q or p)" (is [Or (p, q)] (Or (q, p))
+          (or_elim (assume (Or (p, q))) (turned (p, q)) (discharge q (or_left (assume q) p))));
+        test "exists, with a class term" (is [] (Implies (p, Exists ("x", In (x, a)))) (discharge p (exists_intro (t, "x", In (x, a)) (assume p))));
+        test "take such an x" (is [Exists ("x", And (In (x, t), p))] p (exists_elim (assume (Exists ("x", And (In (x, t), p)))) (and_right (assume (And (In (x, t), p))))));
+        fails "take such an x, with x in the result" (fn () => exists_elim (assume (Exists ("x", In (x, t)))) (assume (In (x, t))));
+        test "the elements of {a, t}" (is [] (Iff (In (x, Pair (a, t)), And (Set x, Or (Equal (x, a), Equal (x, t))))) (N.member (x, Pair (a, t))));
+        test "the elements of the union, for a class term" (is [] (Iff (In (t, Union (a, b)), And (Set t, Or (p, q)))) (N.member (t, Union (a, b))));
+        test "an element of The, with new names" (case statement (N.member (y, Class ("x", Exists ("y", In (y, x))))) of
+          Implies (Implies (Implies (In (s, c), _), _), _) => s = y andalso c = Class ("x", Exists ("y", In (y, x))) | _ => false);
+        test "nothing is in the empty class" (is [] (Not (In (t, EmptyClass))) (N.not_in_empty t));
+        test "the empty class is a set" (is [] (Set EmptyClass) N.empty_is_set);
+        test "an element is a set" (is [p] (Set t) (N.element_is_set (assume p)));
+        test "{a, b} is a set" (is [] (sets (a, b) (Set (Pair (a, b)))) (N.pair_is_set (a, b)));
+        test "{t, x} is a set, with bound variables of the axiom" (is [] (sets (t, Variable "p") (Set (Pair (t, Variable "p")))) (N.pair_is_set (t, Variable "p")));
+        test "(a, t) is a set" (is [] (sets (a, t) (Set (Ordered (a, t)))) (N.ordered_is_set (a, t)));
+        test "f(a) = b" (let
+            val f = Variable "f"
+            val pair = In (Ordered (a, Variable "v0"), f)
+            val (one, two) = (In (Ordered (a, b), f), Forall ("v0", Implies (pair, Equal (Variable "v0", b))))
+          in is [one, two] (Equal (Value (f, a), b)) (N.the_only (b, "v0", pair) (assume one) (assume two)) end);
+        fails "the only y that contains y" (fn () => N.the_only (y, "y", In (y, a)) (assume (In (y, a))) (assume (Forall ("y", Implies (In (y, a), Equal (y, y))))));
+        fails "the only y without the second premise" (fn () => N.the_only (b, "y", In (y, a)) (assume (In (b, a))) (assume (In (b, a))))
+      end
+  end
+end;
 structure InStage04 = TermProofs (structure C = Stage04
   structure E = EqualityRules (structure S = Stage03 val definitions = [])
   val reflexive = E.reflexive "a"
   val assumed = Stage03.assume (Language.In ("a", "a"))
   fun translated _ = true);
 structure ReplacedInStage04 = ReplacedTerms (structure Before = Stage03 structure C = Stage04 fun translated _ = true);
+structure NamesInStage04 = NamesOfTerms (structure Before = Stage03 structure C = Stage04 fun translated _ = true);
 functor Translated (S : STAGE03) =
 struct
   structure C = ClassTerms (structure S = S val definitions = [part_definition])
   structure E = EqualityRules (structure S = S val definitions = [])
   fun right_formula th = S.statement (C.result th) = Translation.translation (C.statement th)
   structure Replaced = ReplacedTerms (structure Before = S structure C = C val translated = right_formula)
+  structure Named = NamesOfTerms (structure Before = S structure C = C val translated = right_formula)
   structure Proofs = TermProofs (structure C = C
     val reflexive = E.reflexive "a"
     val assumed = S.assume (Language.In ("a", "a"))
@@ -158,6 +214,46 @@ val _ = TermsInStage03.Proofs.rules "Stage04, translation to Stage03";
 val _ = TermsInStage02.Proofs.rules "Stage04, translation to Stage02";
 val _ = ReplacedInStage04.rules "Stage04, =";
 val _ = TermsInStage03.Replaced.rules "Stage04, =, translation to Stage03";
+val _ = NamesInStage04.rules "Stage04, names";
+val _ = TermsInStage03.Named.rules "Stage04, names, translation to Stage03";
+(* without defined names: in Stage04, and then also without class terms, in Stage03 *)
+functor Nameless (K : STAGE04 where type stage03 = Stage03.theorem) =
+struct
+  structure Before = Stage03WithoutNames (Stage03)
+  structure C = Stage04WithoutNames (structure S = Stage03 structure Before = Before structure K = K)
+  structure E = EqualityRules (structure S = Before val definitions = [])
+  fun right_formula th =
+    let
+      open Terms
+      fun nameless p = case p of
+          Defined _ => false | Implies (p, q) => nameless p andalso nameless q | Forall (_, p) => nameless p
+        | In (s, t) => nameless_term s andalso nameless_term t | False => true
+      and nameless_term (Class (_, p)) = nameless p | nameless_term _ = true
+      val p = K.statement (C.result th)
+    in p = C.translation (C.statement th) andalso List.all nameless (p :: K.assumptions (C.result th)) end
+  structure Proofs = TermProofs (structure C = C
+    val reflexive = E.reflexive "a"
+    val assumed = Before.assume (Language.In ("a", "a"))
+    val translated = right_formula)
+  structure Replaced = ReplacedTerms (structure Before = Before structure C = C val translated = right_formula)
+  structure Named = NamesOfTerms (structure Before = Before structure C = C val translated = right_formula)
+  fun rules system =
+    let
+      open Terms
+      val (s, t) = (Class ("x", In (Variable "x", Variable "a")), Class ("y", In (Variable "y", Variable "a")))
+      val detour = Replaced.Q.replace [Replaced.Q.renamed_class "y" ("x", In (Variable "x", Variable "a"))]
+                     (C.assume (In (s, Variable "b"))) (In (t, Variable "b"))
+    in
+      Proofs.rules system; Replaced.rules (system ^ ", ="); Named.rules (system ^ ", names");
+      check (system ^ ": a formula without names, proved with =, is its own translation")
+        (K.statement (C.result detour) = In (t, Variable "b"));
+      check (system ^ ": a variable of the templates is refused") (refused (fn () => C.assume (In (Variable "@=.1", s))))
+    end
+end;
+structure NamelessInStage04 = Nameless (Stage04);
+structure NamelessInStage03 = Nameless (ClassTerms (structure S = Stage03 val definitions = []));
+val _ = NamelessInStage04.rules "Stage04 without names";
+val _ = NamelessInStage03.rules "Stage04 without names, translation to Stage03";
 (* down to the kernel of Stage00: only small proofs, since each stage makes them longer *)
 structure TermsInStage00 = ClassTerms (structure S = To00' val definitions = []);
 val _ =

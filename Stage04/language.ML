@@ -78,6 +78,7 @@ struct
   (* abbreviations *)
   fun Not p = Implies (p, False)
   fun And (p, q) = Not (Implies (p, Not q))
+  fun Or (p, q) = Implies (Not p, q)
   fun Iff (p, q) = And (Implies (p, q), Implies (q, p))
   fun Exists (x, p) = Not (Forall (x, Not p))
   fun Equal (s, t) = Defined ("=", [s, t])
