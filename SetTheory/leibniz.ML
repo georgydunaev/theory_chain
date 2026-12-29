@@ -53,16 +53,9 @@ struct
   end
 end;
 
-functor Leibniz (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
-                 val definitions : Kernel.theorem list) :
-sig
-  (* w, s: if Stage01 proves extensionality without assumptions, for all variables, then: for all i, j, x, y, k, l, if
-     (i, j, x, y) is in Exchanged, and k is a variable other than i and j, and l is a list, then Stage01 proves
-     ((i = j) -> (x -> y)) from l *)
-  val equal_variables : S.theorem
-  (* w, s: with the same premise, the theorems of Stage03 are theorems of Stage02 *)
-  val stage03_to_stage02 : S.theorem
-end =
+(* laws of the coded Stage01 about (i = j), and other laws that the next file uses too. Not sealed *)
+functor LeibnizLaws (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
+                     val definitions : Kernel.theorem list) =
 struct
   structure M = Natural (structure Before = Before structure S = S val definitions = definitions)
   open Terms S M.H.Tools.Rules M Names M.H QuantifierNames SequentNames ReplacementNames LeibnizNames
@@ -71,9 +64,6 @@ struct
   val sequents = I.assumed sq (sequent_clauses base (ls, oc, s))
   val lists = I.assumed ls (list_clauses f)
   val occurs = I.assumed oc (occurs_clauses (f, ls))
-  val exchanged = I.assumed le (exchanged_clauses (w, f))
-  val stage02 = I.assumed st (stage02_clauses base (ls, oc, re, s))
-  val stage03 = I.assumed th3 (stage03_clauses base (ls, oc, re, le, s))
   val ext = assume (extensional (w, sq))
   fun differ (s, t) = Not (Equal (s, t))
   fun part name ts = codes_law name ts
@@ -271,6 +261,24 @@ struct
                  (In (Ordered (kc, u), nf))
       val other = discharge (Not e) (by (values not_free_all [kc, k, u] :: th :: u_in :: known) whole)
     in by [bound, other] whole end)
+end;
+
+functor Leibniz (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
+                 val definitions : Kernel.theorem list) :
+sig
+  (* w, s: if Stage01 proves extensionality without assumptions, for all variables, then: for all i, j, x, y, k, l, if
+     (i, j, x, y) is in Exchanged, and k is a variable other than i and j, and l is a list, then Stage01 proves
+     ((i = j) -> (x -> y)) from l *)
+  val equal_variables : S.theorem
+  (* w, s: with the same premise, the theorems of Stage03 are theorems of Stage02 *)
+  val stage03_to_stage02 : S.theorem
+end =
+struct
+  structure Laws = LeibnizLaws (structure Before = Before structure S = S val definitions = definitions)
+  open Terms S Laws.M.H.Tools.Rules Laws.M Names Laws.M.H QuantifierNames SequentNames ReplacementNames LeibnizNames Laws
+  val exchanged = I.assumed le (exchanged_clauses (w, f))
+  val stage02 = I.assumed st (stage02_clauses base (ls, oc, re, s))
+  val stage03 = I.assumed th3 (stage03_clauses base (ls, oc, re, le, s))
 
   (* ---- the induction over Exchanged ---- *)
   fun both_ways ts =
