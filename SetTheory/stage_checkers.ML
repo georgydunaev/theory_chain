@@ -1,16 +1,16 @@
-(* theory_chain/SetTheory/stage01_checker.ML: the rules of Stage01 for the checker, proved in Stage04. Load after checker.ML.
-   Untrusted: each step is made by S. This is the last part of 4.2 in ../STEPS.txt.
+(* theory_chain/SetTheory/stage_checkers.ML: the rules of Stage01, Stage02 and Stage03 for the checker, proved in Stage04. Load after
+   checker.ML and leibniz.ML. Untrusted: each step is made by S. This is the last part of 4.2 in ../STEPS.txt.
 
    The definition of Stage01 in natural.ML has relations as "not free" beside its rules. Here all are rules of one system: a pair of
    a number and x says that x is a formula, or that it is (i, p) and i is not free in p, and so on. So a proof for the checker has
-   steps for these facts too. What it proves about sequents is a theorem of Stage01. The variables of formulas are any sets, since a
-   program can not ask if something is in a class. *)
-structure Stage01Rules =
+   steps for these facts too. What it proves about sequents is a theorem of the stage. The variables of formulas are any sets, since
+   a program can not ask if something is in a class. *)
+structure StageRules =
 struct
   local
     open Terms Names CodeNames QuantifierNames SequentNames CheckerNames
     fun X' x = X x
-    val [i, j, k, a, b, p, q, r, l, m] = List.map X ["i", "j", "k", "a", "b", "p", "q", "r", "l", "m"]
+    val [i, j, k, a, b, c, p, q, r, l, m] = List.map X ["i", "j", "k", "a", "b", "c", "p", "q", "r", "l", "m"]
     val p' = X "p'" and q' = X "q'"
     fun tuple [t] = t | tuple (t :: ts) = D (t, tuple ts) | tuple [] = raise Fail "tuple"
     val none = K ProgramNames.No_parts
@@ -27,8 +27,10 @@ struct
   in
     (* the numbers of the facts, and how many parts each has: p is a formula; (i, p): i is not free in p; (j, i, p): j is free for i
        in p; (j, i, p, q): q is p[j/i]; l is a list of formulas; (p, l): p occurs in l; (i, l): i is free in no formula of l;
-       (l, m): what occurs in l occurs in m; (l, p): p is provable from l *)
+       (l, m): what occurs in l occurs in m; (l, p): p is provable from l; (l, a, b, x, y): y is x with
+       some a replaced by b, as in replacement.ML; (i, j, x, y): y is x with some i replaced by j, as in leibniz.ML *)
     val (formula, not_free, free_for, becomes, list, occurs, free_in_none, inside, proved) = (0, 1, 2, 3, 4, 5, 6, 7, 8)
+    val (replaced, exchanged) = (9, 10)
     val stage01_rules : rule list =
       [rule [] [] (says formula [bottom]),
        rule [] [] (says formula [member (i, j)]),
@@ -76,20 +78,48 @@ struct
        rule [] [says free_in_none [i, l], says proved [l, p]] (says proved [l, all (i, p)]),
        rule [] [says proved [cons (p, l), q], says formula [p], says list [l]] (says proved [l, to (p, q)]),
        rule [] [says inside [l, m], says proved [l, p]] (says proved [m, p])]
+    val stage02_rules = stage01_rules @
+      [rule [] [says list [l], says formula [a], says formula [b], says formula [p]] (says replaced [l, a, b, p, p]),
+       rule [] [says list [l], says formula [a], says formula [b]] (says replaced [l, a, b, a, b]),
+       rule [] [says replaced [l, a, b, p, p'], says replaced [l, a, b, q, q']] (says replaced [l, a, b, to (p, q), to (p', q')]),
+       rule [] [says replaced [l, a, b, p, p'], says free_in_none [i, l]] (says replaced [l, a, b, all (i, p), all (i, p')]),
+       rule [] [says replaced [l, a, b, p, p'], says proved [l, to (a, b)], says proved [l, to (b, a)]] (says proved [l, to (p, p')])]
+    fun both (p, q) = no (to (to (p, q), no (to (q, p))))
+    fun same k (i, j) = all (k, both (member (k, i), member (k, j)))
+    val stage03_rules = stage02_rules @
+      [rule [] [says formula [p]] (says exchanged [i, j, p, p]),
+       rule [] [] (says exchanged [i, j, member (i, c), member (j, c)]),
+       rule [] [] (says exchanged [i, j, member (c, i), member (c, j)]),
+       rule [] [] (says exchanged [i, j, member (i, i), member (j, j)]),
+       rule [] [says exchanged [i, j, p, p'], says exchanged [i, j, q, q']] (says exchanged [i, j, to (p, q), to (p', q')]),
+       rule [(c, i), (c, j)] [says exchanged [i, j, p, p']] (says exchanged [i, j, all (c, p), all (c, p')]),
+       rule [(k, i), (k, j)] [says list [l], says exchanged [i, j, p, p']] (says proved [l, to (same k (i, j), to (p, p'))])]
+    val all_rules = [stage01_rules, stage02_rules, stage03_rules]
   end
 end;
 
-functor Stage01Checker (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
-                        val definitions : Kernel.theorem list) =
+functor StageChecker (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
+                      val definitions : Kernel.theorem list
+                      val stage : int) =                   (* 1, 2 or 3 *)
 struct
   structure M = Natural (structure Before = Before structure S = S val definitions = definitions)
-  open Terms S M.H.Tools.Rules M Names M.H CodeNames QuantifierNames SequentNames ProgramNames ProofNames CheckerNames
-  structure R = Stage01Rules
+  open Terms S M.H.Tools.Rules M Names M.H CodeNames QuantifierNames SequentNames ReplacementNames LeibnizNames ProgramNames ProofNames CheckerNames
+  structure R = StageRules
   structure Lists_ = ProofLists (structure Before = Before structure S = S val definitions = definitions)
   val facts = v "k.facts"
-  val clauses = List.map rule_clause R.stage01_rules
+  val rules = List.nth (R.all_rules, stage - 1)
+  val clauses = List.map rule_clause rules
   val system = I.assumed facts clauses
-  val sequents = I.assumed sq (sequent_clauses base (ls, oc, s))
+  val (re, le) = (v "re", v "le")
+  (* sq: what is provable in the stage. The clauses of a stage are those of the stage before, and more *)
+  val (proof_class, proof_clauses) = case stage of
+      1 => (Sequents base (ls, oc, s), sequent_clauses base (ls, oc, s))
+    | 2 => (Stage02Proofs base (ls, oc, re, s), stage02_clauses base (ls, oc, re, s))
+    | 3 => (Stage03Proofs base (ls, oc, re, le, s), stage03_clauses base (ls, oc, re, le, s))
+    | _ => raise Fail "StageChecker: no such stage"
+  val sequents = I.assumed sq proof_clauses
+  val relation = I.assumed re (replaced_clauses (w, f, nf) (ls, oc))
+  val exchanged = I.assumed le (exchanged_clauses (w, f))
   val lists = I.assumed ls (list_clauses f)
   val occurring = I.assumed oc (occurs_clauses (f, ls))
   fun number_set n = is (Set (number n)) (C.number_set n)
@@ -137,8 +167,10 @@ struct
     | (6, [i, l]) => all_of [In (l, ls), SequentNames.free_in_none (f, oc, nf) (i, l)]
     | (7, [l, m]) => all_of [In (l, ls), In (m, ls), contained (f, oc) (l, m)]
     | (8, [l, p]) => all_of [In (l, ls), In (p, f), In (Ordered (l, p), sq)]
+    | (9, [l, a, b, x, y]) => all_of (In (l, ls) :: formulas [a, b, x, y] @ [In (Fivefold (l, a, b, x, y), re)])
+    | (10, [i, j, x, y]) => all_of (formulas [x, y] @ [In (Quadruple (i, j, x, y), le)])
     | _ => raise Fail "meaning_of"
-  val parts_of = [1, 2, 3, 4, 1, 2, 2, 2, 2]
+  val parts_of = List.take ([1, 2, 3, 4, 1, 2, 2, 2, 2, 5, 4], 8 + stage)
   fun numbered xs = ListPair.zip (List.tabulate (List.length xs, fn i => i), xs)
   (* z: for each number n, if z is n with some sets, then what this fact means holds for them *)
   fun means n k z =
@@ -206,12 +238,13 @@ struct
     in by (List.map one (numbered parts_of)) (property z) end
 
   (* ---- each rule gives facts that hold ---- *)
-  (* the clauses of the definitions in quantifiers.ML and natural.ML for the rules of the facts 0 to 5 and 8 *)
+  (* the clauses of the definitions in quantifiers.ML and natural.ML for the rules, except those of the facts 6 and 7 *)
   val by_clauses =
     let
-      val [i, j, k, a, b, p', q'] = List.map v ["i", "j", "k", "a", "b", "p'", "q'"]
+      val [i, j, k, a, b, c, p', q'] = List.map v ["i", "j", "k", "a", "b", "c", "p'", "q'"]
       fun nf_ n ts = SOME (not_free, n, ts) fun ff_ n ts = SOME (free_for_class, n, ts) fun su_ n ts = SOME (substitution, n, ts)
       fun ls_ n ts = SOME (lists, n, ts) fun oc_ n ts = SOME (occurring, n, ts) fun sq_ n ts = SOME (sequents, n, ts)
+      fun re_ n ts = SOME (relation, n, [l, a, b] @ ts) fun le_ n ts = SOME (exchanged, n, [i, j] @ ts)
     in [NONE, NONE, NONE, NONE,
         nf_ 0 [i], nf_ 1 [i, j, k], nf_ 2 [i, p, q], nf_ 3 [i, p], nf_ 4 [i, j, p],
         ff_ 0 [j, i], ff_ 1 [j, i, a, b], ff_ 2 [j, i, p, q], ff_ 3 [j, i, k, p], ff_ 4 [j, i, k, p],
@@ -219,7 +252,9 @@ struct
         su_ 2 [j, i, p, q, p', q'], su_ 3 [j, i, p], su_ 4 [j, i, k, p, p'],
         ls_ 0 [], ls_ 1 [p, l], oc_ 0 [p, l], oc_ 1 [p, q, l], NONE, NONE, NONE, NONE,
         sq_ 1 [l, p, q], sq_ 2 [l, p, q, r], sq_ 3 [l, p], sq_ 4 [l, i, j, p, q], sq_ 5 [l, i, p, q], sq_ 6 [l, p], sq_ 7 [l, p, q],
-        sq_ 8 [l, i, p], sq_ 9 [l, p, q], sq_ 10 [l, m, p]] end
+        sq_ 8 [l, i, p], sq_ 9 [l, p, q], sq_ 10 [l, m, p],
+        re_ 0 [p], re_ 1 [], re_ 2 [p, q, p', q'], re_ 3 [i, p, p'], sq_ 11 [l, a, b, p, p'],
+        le_ 0 [p], le_ 1 [c], le_ 2 [c], le_ 3 [], le_ 4 [p, q, p', q'], le_ 5 [c, p, p'], sq_ 12 [l, i, j, k, p, p']] end
   fun rule_holds (n, {variables, different, premises, result} : rule) = fn known =>
     let
       val known = known @ List.map (fn x => by known (Set (v x))) variables
@@ -256,9 +291,9 @@ struct
     in is (property (value result)) (has_property value_sets (fact, values_here) (is (meaning_of fact values_here) th)) end
   and each (y, l) goal = Implies (In (y, f), Implies (In (Ordered (y, l), oc), goal))
   val facts_hold = #induction system ("k.z", property (v "k.z"))
-    (ListPair.mapEq (fn (goal, proof) => prove goal proof) (#goals system ("k.z", property (v "k.z")), List.map rule_holds (numbered R.stage01_rules)))
+    (ListPair.mapEq (fn (goal, proof) => prove goal proof) (#goals system ("k.z", property (v "k.z")), List.map rule_holds (numbered rules)))
 
-  (* s, l, x: if they are sets, and the rules prove the fact (8, (l, x)), then x is provable from the list l in Stage01, where s is the
+  (* s, l, x: if they are sets, and the rules prove the fact (8, (l, x)), then x is provable from the list l in the stage, where s is the
      class of the axioms of set theory. The variables of formulas are all sets *)
   val rules_are_correct =
     let
@@ -271,28 +306,30 @@ struct
       val th = by (values means_it [l, x] :: Q.reflexive fact :: known) (meaning_of R.proved [l, x])
       val th = close ["k.l", "k.x"] (given hyps (by [th] (In (Ordered (l, x), sq))))
       val th = with_class (M.meaning ("k.facts", Clauses.Least clauses, clauses)) th
-      val th = with_class (M.meaning ("sq", Sequents base (ls, oc, s), sequent_clauses base (ls, oc, s))) th
+      val th = with_class (M.meaning ("sq", proof_class, proof_clauses)) th
+      val th = with_class (M.meaning ("re", Replaced (w, f, nf) (ls, oc), replaced_clauses (w, f, nf) (ls, oc))) th
+      val th = with_class (M.meaning ("le", Exchanged (w, f), exchanged_clauses (w, f))) th
       val th = for_basic_classes (discharge all_in_w th)
       val th = values (generalisation "w" th) [AllSets]
       val in_all = generalisation "k.x" (discharge (Set x) (by [N.member (x, AllSets), assume (Set x)] (In (x, AllSets))))
     in generalisation "s" (use (is (case statement th of Implies (h, _) => h | _ => raise Fail "rules_are_correct") in_all) th) end
 
   (* s, k.s, k.y, k.l, k.x: sets; if the checker for these rules gives the list k.y for the steps k.s, and the fact (8, (l, x)) occurs in
-     it, then x is provable from l in Stage01. law is what Checker.checker_law says about stage01_rules *)
+     it, then x is provable from l in the stage. law is what Checker.checker_law says about these rules *)
   fun accepted law =
     let
       val [st, y, l, x] = List.map v ["k.s", "k.y", "k.l", "k.x"]
       val fact = Ordered (number R.proved, Ordered (l, x))
       val sets = List.map assume [Set st, Set y, Set l, Set x]
       val fact_set = by ([pair_set (l, x), pair_set (number R.proved, Ordered (l, x)), number_set R.proved] @ sets) (Set fact)
-      val gives = In (Triple (coded (checker R.stage01_rules), st, y), Results)
+      val gives = In (Triple (coded (checker rules), st, y), Results)
       val there = In (Ordered (fact, y), Listed)
       val follows = List.foldl (fn (h, th) => use h th) (values law [st, y, fact])
         ([List.nth (sets, 0), List.nth (sets, 1), fact_set] @ List.map assume [gives, there])
       val th = List.foldl (fn (h, th) => use h th) (values rules_are_correct [s, l, x]) [List.nth (sets, 2), List.nth (sets, 3), follows]
     in close ["s", "k.s", "k.y", "k.l", "k.x"] (given [Set st, Set y, Set l, Set x, gives, there] th) end
 
-  (* s: x is provable from l in Stage01, by one run of the checker. law as above, run: the theorem that the checker gives for some steps
+  (* s: x is provable from l in the stage, by one run of the checker. law as above, run: the theorem that the checker gives for some steps
      a list with the fact (8, (l, x)) in front, as Checker.checker_result proves it. l, x, rest: written out, rest is the rest of the list *)
   fun by_checker law (steps, l, x, rest) run =
     let
