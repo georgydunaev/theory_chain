@@ -39,7 +39,9 @@ set_theory relations_test.ML &
 jobs="$jobs $!"
 set_theory numbers.ML numbers_test.ML arithmetic.ML arithmetic_test.ML &
 jobs="$jobs $!"
-set_theory numbers.ML codes.ML codes_test.ML provable.ML provable_test.ML &
+set_theory numbers.ML codes.ML codes_test.ML hilbert.ML provable.ML provable_test.ML &
+jobs="$jobs $!"
+set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML quantifiers_test.ML &
 jobs="$jobs $!"
 # the tests above run at the same time; wait for each, and stop if one failed
 failed=0

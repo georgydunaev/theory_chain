@@ -1,5 +1,5 @@
 (* theory_chain/SetTheory/provable.ML: provable formulas and the deduction theorem for propositional logic (1.1 in
-   ../STEPS.txt), proved in Stage04. Load after codes.ML. Untrusted: each step is made by S.
+   ../STEPS.txt), proved in Stage04. Load after hilbert.ML. Untrusted: each step is made by S.
 
    The same theorem is proved in BASE in ../Stage00/workshop/deduction_propositional. *)
 structure ProvableNames =
@@ -39,58 +39,15 @@ sig
 end =
 struct
   structure C = Codes (structure Before = Before structure S = S val definitions = definitions)
-  structure Tools = Tools (structure Before = Before structure S = S val definitions = definitions)
   structure I = Inductive (structure Before = Before structure S = S val definitions = definitions)
-  open Terms S Tools.Rules Tools CodeNames ProvableNames
-  fun is p th = Q.replace [] th p
-  val v = Variable
-  val (w, f, s, t, a, x, p, q, r) = (v "w", v "f", v "s", v "t", v "a", v "x", v "p", v "q", v "r")
-
-  (* what is used about the class f of formulas: _|_ is a formula, and (p -> q) for formulas p and q *)
-  val formula_rules = [In (Bottom, f), every ["p", "q"] (chain [In (p, f), In (q, f)] (In (To (p, q), f)))]
-  val [bottom_in, to_in] = List.map assume formula_rules
-  fun set_of th = N.element_is_set th
-  datatype code = V of term | B | T of code * code
-  fun term (V t) = t | term B = Bottom | term (T (c, d)) = To (term c, term d)
-  (* the code is a formula, by the theorems known about its parts V t *)
-  fun formula known c =
-    case c of
-      V t => by known (In (t, f))
-    | B => bottom_in
-    | T (c, d) => use (formula known d) (use (formula known c) (values to_in [term c, term d]))
-
-  (* the rules for the class ps of the formulas provable from s; closed: the theorems that it is closed under the clauses *)
-  fun logic ps closed known =
-    let
-      fun rule i cs result premises =
-        let val inside = formula known result
-        in by (values (List.nth (closed, i)) (List.map term cs) :: set_of inside :: premises @ List.map (formula known) cs) (In (term result, ps)) end
-      fun assumption c th = rule 0 [c] c [th]                         (* th: c is in s *)
-      fun weakening (c, d) = rule 1 [c, d] (T (c, T (d, c))) []
-      fun frege (c, d, e) = rule 2 [c, d, e] (T (T (c, T (d, e)), T (T (c, d), T (c, e)))) []
-      fun double_negation c = rule 3 [c] (T (T (T (c, B), B), c)) []
-      fun mp (c, d) th th' = rule 4 [c, d] d [th, th']                (* from c and (c -> d): d *)
-      (* from d: (c -> d) *)
-      fun lifted (c, d) th = mp (d, T (c, d)) th (weakening (d, c))
-      (* from (c -> d) and (c -> (d -> e)): (c -> e) *)
-      fun mp_under c (d, e) th th' = mp (T (c, d), T (c, e)) th (mp (T (c, T (d, e)), T (T (c, d), T (c, e))) th' (frege (c, d, e)))
-      fun identity c = mp_under c (T (c, c), c) (weakening (c, c)) (weakening (c, T (c, c)))
-    in {assumption = assumption, weakening = weakening, frege = frege, double_negation = double_negation, mp = mp,
-        lifted = lifted, mp_under = mp_under, identity = identity} end
+  open Terms S CodeNames ProvableNames
+  structure H = Hilbert (structure Before = Before structure S = S val definitions = definitions)
+  open H
+  val (s, t, a, x, r) = (v "s", v "t", v "a", v "x", v "r")
 
   val (ps, pt) = (v "ps", v "pt")
   val from_s = I.assumed ps (provable_clauses (f, s))
   val from_t = I.assumed pt (provable_clauses (f, t))
-  (* the variables and premises of a goal of an induction: proof gets the premises as theorems *)
-  fun prove goal proof =
-    let
-      fun open_goal (Forall (x, p)) = generalisation x (open_goal p)
-        | open_goal p = premises p []
-      and premises (Implies (h, p)) known = if p = False then finish (Implies (h, p)) known else discharge h (premises p (assume h :: known))
-        | premises p known = finish p known
-      and finish p known = is p (proof (List.rev known))
-    in open_goal goal end
-
   (* ---- only formulas ---- *)
   val only_formulas_v =
     let

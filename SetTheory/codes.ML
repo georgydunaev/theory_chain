@@ -136,7 +136,7 @@ struct
       val (p, q, code) = (v "p", v "q", To (v "p", v "q"))
       val known = List.map assume [Set p, Set q, In (code, f)]
       val goal = And (In (p, f), In (q, f))
-      val either = use (List.nth (known, 2)) (values cases [code])
+      val either = use (List.nth (known, 2)) (values (cases ()) [code])
       fun found name = #2 (valOf (List.find (fn (n, _) => n = name) (different @ equal_parts)))
       (* each case with its own variables, which are letters *)
       val one = And (Not False, And (Set Bottom, Equal (code, Bottom)))
