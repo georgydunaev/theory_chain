@@ -59,6 +59,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   `SetTheory/provable_test.ML`: the statements, and an example.
   `SetTheory/quantifiers.ML`: the coded logic of Stage00 with quantifiers, and its deduction theorem for one class of
   assumptions. `SetTheory/quantifiers_test.ML`: the statements, and cases in which the definitions must hold or must fail.
+  `SetTheory/sequents.ML`: the theorem that justifies Stage01: a formula that is provable there without assumptions is
+  provable in Stage00. `SetTheory/sequents_test.ML`: the statements and small cases.
   `SetTheory/hilbert.ML`: small proofs in the coded logics.
   `SetTheory/tools.ML`: small steps for the proofs in this folder.
 - `Stage04/to_stage03.ML`: proofs with class terms, turned into proofs in Stage03.

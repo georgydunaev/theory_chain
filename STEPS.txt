@@ -260,7 +260,8 @@ Then:
   3.3  natural numbers and recursion: SetTheory/numbers.ML and arithmetic.ML
   Codes of formulas, written in Stage04: SetTheory/codes.ML. Provable formulas and 1.1 again: SetTheory/provable.ML.
   Formulas with quantifiers, the logic of Stage00, and the deduction theorem for one class of assumptions:
-  SetTheory/quantifiers.ML. Next: 2.2 in Stage04, where each proved formula has its own list of assumptions
+  SetTheory/quantifiers.ML. 2.2 in Stage04, where each proved formula has its own list of assumptions:
+  SetTheory/sequents.ML. Next: 2.5 in Stage04, replacement of equivalent formulas, and then definitions (2.7)
 
 Not needed for this path, can be done at any time: 1.4, 1.6, 1.7, 2.6, 2.11, 2.12.
 

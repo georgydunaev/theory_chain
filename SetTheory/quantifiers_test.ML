@@ -7,7 +7,7 @@ structure QX = Relations (structure Before = Stage03 structure S = Stage04 val d
 structure QTools = Tools (structure Before = Stage03 structure S = Stage04 val definitions = []);
 val _ =
   let
-    open Terms Names CodeNames QuantifierNames QTools
+    open Terms Names CodeNames QTools QuantifierNames
     fun test name th p = check ("quantifiers: " ^ name) (List.null (Stage04.assumptions th) andalso Stage04.statement th = p)
     val v = Variable
     val (assume, discharge) = (Stage04.assume, Stage04.discharge)
@@ -19,6 +19,8 @@ val _ =
     fun set_facts th = List.concat (List.map (fn x => List.map (fn c =>
         let val p = In (v x, c) in discharge p (N.element_is_set (assume p)) end) [w, f]) (variables (Stage04.statement th)))
     val eq = Equal
+    (* the law for the pair of Names, for the pair with fixed bound names *)
+    fun ordered_is_set (s, t) = Q.replace [] (N.ordered_is_set (s, t)) (chain [Set s, Set t] (Set (Ordered (s, t))))
     fun pair_parts known (s, t) (s', t') set = 
       let val both = And (eq (s, s'), eq (t, t'))
       in by (set :: Q.replace [] (values QX.ordered_equal [s, t, s', t'])
@@ -73,14 +75,14 @@ val _ =
         val clauses = free_for_clauses (w, f, nf)
         val free_for = QI.assumed ff clauses
         val (a', b') = (v "a'", v "b'")
-        val inner = by (N.ordered_is_set (i, all_ij) :: all_set :: outer) (Set (Ordered (i, all_ij)))
+        val inner = by (ordered_is_set (i, all_ij) :: all_set :: outer) (Set (Ordered (i, all_ij)))
       in QI.by_cases free_for clauses (Triple (j, i, all_ij)) (Equal (i, j)) (fn n => fn th =>
         let
           val (code, kinds) = List.nth ([(Bottom, []), (Member (a', b'), [(3, [a', b'])]), (To (p', q'), [(2, [p', q'])]),
                                          (All (k', p'), [(4, [k', p'])]), (All (k', p'), [(4, [k', p'])])], n)
           val known = th :: inner :: ij_set :: all_set :: List.nth (code_sets, 0) :: sets_of_codes kinds @ set_facts th @ outer
           val code_set = by known (Set code)
-          val first = pair_parts (N.ordered_is_set (i', code) :: code_set :: known) (j, Ordered (i, all_ij)) (j', Ordered (i', code)) inner
+          val first = pair_parts (ordered_is_set (i', code) :: code_set :: known) (j, Ordered (i, all_ij)) (j', Ordered (i', code)) inner
           val equal = pair_parts (first :: code_set :: known) (i, all_ij) (i', code) all_set
           val back = turned (all_ij, code)
           fun reason 0 = [parts "_|_ and all" [j, ij] [], back]
@@ -117,7 +119,7 @@ val _ =
         fun member (s, t) = by (values (List.nth (formula_facts, 1)) [s, t] :: values (List.nth (code_sets, 3)) [s, t] :: known) (In (Member (s, t), c))
         val formulas = [member (i, j), member (j, j)]
         val sets = List.map N.element_is_set formulas
-        fun pair_set (s, t) known = by (N.ordered_is_set (s, t) :: known) (Set (Ordered (s, t)))
+        fun pair_set (s, t) known = by (ordered_is_set (s, t) :: known) (Set (Ordered (s, t)))
         val one = pair_set (i, ij) (sets @ known)
         val both = pair_set (ij, jj) (sets @ known)
         val two = pair_set (i, Ordered (ij, jj)) (both :: known)
