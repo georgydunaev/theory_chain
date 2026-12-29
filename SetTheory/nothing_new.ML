@@ -165,9 +165,13 @@ struct
     | T (c, d) => E4.clause_of E4.expressions 2 [term c, term d] [fo, To (term c, term d)] (formula4_of known leaf c :: formula4_of known leaf d :: known)
     | A (i, c) => E4.clause_of E4.expressions 3 [i, term c] [fo, All (i, term c)] (formula4_of known leaf c :: known)
   val class_is_formula =
-    let val hyps = List.map Set [k, p, q, r] @ [In (k, u4)] @ List.map (is_a fo) [p, q, r]
+    let val hyps = List.map Set [k, p, q, r, b, c] @ [In (k, u4)] @ List.map (is_a fo) [p, q, r] @ [Equal (b, Some (k, r)), Equal (c, Conj (b, p))]
         val known = List.map assume hyps
-    in close ["k", "p", "q", "r"] (given hyps (formula4_of known (fn t => by known (is_a fo t)) (both (V q, conj (exists (k, V r), V p))))) end
+        val [b_is, c_is] = List.drop (known, 10)
+        fun it known c = formula4_of known (fn t => by known (is_a fo t)) c
+        val known = Q.replace [b_is] (it known (exists (k, V r))) (is_a fo b) :: known
+        val known = Q.replace [c_is] (it known (conj (V b, V p))) (is_a fo c) :: known
+    in close ["k", "p", "q", "r", "b", "c"] (given hyps (it known (both (V q, V c)))) end
 
   val correct_v =
     let
@@ -258,10 +262,10 @@ struct
            val class = E4.clause_of E4.expressions 5 [i, p] [te, Abstract (i, p)] known
            val one = E4.clause_of E4.expressions 1 [i, k] [fo, Member (i, k)] (variable i :: variable k :: known)
            val two = E4.clause_of E4.expressions 1 [i, Abstract (i, p)] [fo, Member (i, Abstract (i, p))] (variable i :: class :: known)
-           val ts = [k, p, Member (i, Abstract (i, p)), Member (i, k)]
-           val x = ClassLaw (k, i, p)
-           val x_in = by (values class_is_formula ts :: one :: two :: List.map (E4.code_is_set known) ts @ known) (is_a fo x)
-           val some = with_translation known "k.y1" p (fn (y, known) => by (values class_translated [i, k, p, y] :: known) (provable_y x))
+           val a_in = Q.replace [by known (Equal (a, Member (i, Abstract (i, p))))] two (is_a fo a)
+           val x = Both (a, c)
+           val x_in = by (values class_is_formula [k, p, a, Member (i, k), b, c] :: one :: a_in :: E4.code_is_set known (Member (i, k)) :: known) (is_a fo x)
+           val some = with_translation known "k.y1" p (fn (y, known) => by (values class_translated [i, k, p, y, a, b, c] :: known) (provable_y x))
          in without_assumptions (l, x) x_in some known end,
        fn known =>                                         (* an assumption *)
          let val known = start known
@@ -316,4 +320,48 @@ struct
                        let val there = by (values (by known (contained (f4, oc4) (l, m))) [x1] :: known) (In (Ordered (x1, m), oc4))
                        in by (values (by known (there_in (m, kl))) [x1, sx'] :: there :: known) (In (Ordered (sx', kl), oc)) end)
                    in by (closed_by sequents 10 [t, kl, ky] :: inside :: at_premise known (l, p) (t, ky) :: pair_set (kl, ky) :: known) (proves kl ky) end) end) known end] end
+
+  (* a formula without class terms *)
+  val nothing_new_v =
+    let
+      val hyps = [In (x, old), In (Ordered (Nil, x), qx)]
+      val known = nil_list :: set_from old x :: code_set 5 [] :: List.map assume hyps @ name_sets
+      val h = by (use (by known (In (x, old))) (values old_v [x]) :: known) (old_is x)
+      val premise = from_tuple correct [Nil, x] (use (List.nth (List.map assume hyps, 1)) (values correct_v [Ordered (Nil, x)]) :: known)
+      val lists_nil = by (closed_by translated_list 0 [] :: pair_set (Nil, Nil) :: known) (lists_match (Nil, Nil))
+      val y1 = v "k.y1"
+      val th = take "k.y1" (and_right (and_right h)) (fn e =>
+        let val known = h :: e :: lists_nil :: known
+            val y_there = by (values (by [premise] (every_translation (Nil, x))) [Nil, y1] :: known) (proves Nil y1)
+        in by (values mp_law [Nil, y1, x] :: y_there :: learn (fo, n1, x, y1) (E4.code_is_set known fo :: known)) (proves Nil x) end)
+    in close ["k.x"] (given hyps th) end
+
+  (* ---- the classes for the variables, first those whose definitions use the others ---- *)
+  val conditions = List.map statement (part_of_w :: List.concat (ListPair.map (fn (one, two) => [one, two]) (List.take (fixed, 4), reserved)) @
+    List.drop (List.take (fixed, List.length fixed - 1), 4) @ [assume E4.no_class, ext, comp])
+  val translation_class = Symbols.symbol "translation" ["u", "w", "fe", "fc", "fa", "n0", "n1", "n2"] (Clauses.Least clauses)
+  val lists_class = Symbols.symbol "translatedlists" ["tx", "n1"] (Clauses.Least (translated_list_clauses (v "tx")))
+  val x4 = v "k.x"
+  fun without_f4 th =
+    let val class = FormulasIn ex
+        val law = statement f4_law
+        val member = Q.replace [] (N.member (x4, class)) (Iff (In (x4, class), And (Set x4, And (Set x4, is_a fo x4))))
+        val proved = generalisation "k.x" (discharge (Set x4) (by [member, assume (Set x4)] (Iff (In (x4, class), is_a fo x4))))
+    in Laws.M.without [proved] (values (generalisation "f4" (discharge law th)) [class]) end
+  val base4 = (u4, f4, nx, sx, old, ls4, oc4, th3)
+  val theorem_v =
+    let
+      val th = given conditions nothing_new_v
+      val th = List.foldl (fn (m, th) => with_class m th) th (List.map meaning
+        [("qx", Stage04Proofs base4, stage04_clauses base4), ("tl", lists_class [v "tx", n1], translated_list_clauses (v "tx")),
+         ("tx", translation_class [u4, w, fe, fc, fa, n0, n1, n2], clauses)])
+      val th = without_shapes th
+      val th = List.foldl (fn (m, th) => with_class m th) th (List.map meaning
+        [("oc4", Occurs (f4, ls4), occurs_clauses (f4, ls4)), ("ls4", Lists f4, list_clauses f4)])
+      val th = without_f4 th
+      val th = List.foldl (fn (m, th) => with_class m th) th (List.map meaning
+        [("old", QFormulas u4, formula_clauses u4), ("sx", PutFor (u4, ex, nx), put_clauses (u4, ex, nx)),
+         ("nx", AbsentFor (u4, ex), absent_clauses (u4, ex)), ("ex", Expressions u4, expression_clauses u4)])
+      val th = given [statement stage03_in_stage01] th
+    in for_basic_classes (with_class (meaning ("sq", Sequents base (ls, oc, s), sequent_clauses base (ls, oc, s))) th) end
 end;

@@ -151,32 +151,37 @@ struct
         (And (Set (term x'), And (tx (fo, n1, term (it (p, q, r)), term x'), proves Nil (term x'))))
     in close ["k", "p", "q", "r", "y", "z", "s", "c"] (given hyps
          (witness (term x', "k.y", And (Set ky, And (tx (fo, n1, term (it (p, q, r)), ky), proves Nil ky))) th)) end
+  val into_second =
+    let val h = Equal (y, z)
+    in close ["k.x", "y", "z"] (discharge h (discharge (provable_y (Both (x, z)))
+         (Q.replace [assume h] (assume (provable_y (Both (x, z)))) (provable_y (Both (x, y)))))) end
   val class_translated =
     let
-      val hyps = List.map Set [i, k, p, y] @ [In (i, u4), In (k, u4), differ (k, i), tx (fo, n1, p, y)]
+      val hyps = List.map Set [i, k, p, y, a, b, c] @ [In (i, u4), In (k, u4), differ (k, i), tx (fo, n1, p, y)] @ class_law_parts (k, i, p) (a, b, c)
       val known = users [i, k] (List.map assume hyps @ name_sets)
       val known = implied (Equal (i, k)) Q.symmetric :: learn_new (fo, n1, p, y) (learn (fo, n1, p, y) known)
-      val (c, d) = (Abstract (i, p), Is (n2, i, y))
+      val [a_is, b_is, c_is] = List.map assume (class_law_parts (k, i, p) (a, b, c))
+      val (class, d) = (Abstract (i, p), Is (n2, i, y))
       val (atom, old_atom') = (At (Eq (n1, i), d), old_atom_of (i, k))
       val known = List.map (fn (n, i) => values eq_formula [n, i]) [(n1, i), (n2, k)] @ values class_formula [n2, i, y] ::
         kind_facts @ sets_of [Eq (n1, i), Eq (n2, k), d, old_atom', atom] @
         values at_formula [Eq (n1, i), Eq (n2, k)] :: values at_formula [Eq (n1, i), d] :: values set_formula [i, n0] :: new_facts @ known
       fun variable (n, i) = clause_of 4 [n, i] (te, n, i, Eq (n, i)) known
-      val class = clause_of 5 [n2, i, p, y] (te, n2, c, d) known
+      val class_in = clause_of 5 [n2, i, p, y] (te, n2, class, d) known
       val one = clause_of 1 [i, k, Eq (n1, i), Eq (n2, k)] (fo, n1, Member (i, k), old_atom') (variable (n1, i) :: variable (n2, k) :: known)
-      val two = clause_of 1 [i, c, Eq (n1, i), d] (fo, n1, Member (i, c), atom) (variable (n1, i) :: class :: known)
-      val goal = provable_y (ClassLaw (k, i, p))
-    in close ["i", "k", "p", "y"] (given hyps
-         (with_name "k.a1" atom (fn (a, a_is) => with_name "k.a2" old_atom' (fn (b, b_is) => with_name "k.a3" (IsS (n0, i)) (fn (e, e_is) =>
+      val two = clause_of 1 [i, class, Eq (n1, i), d] (fo, n1, Member (i, class), atom) (variable (n1, i) :: class_in :: known)
+      val goal = provable_y (Both (a, c))
+    in close ["i", "k", "p", "y", "a", "b", "c"] (given hyps
+         (with_name "k.a1" atom (fn (a', a'_is) => with_name "k.a2" old_atom' (fn (b', b'_is) => with_name "k.a3" (IsS (n0, i)) (fn (e, e_is) => with_name "k.a4" (Member (i, k)) (fn (m, m_is) =>
            let
-             val ts = [k, p, Member (i, c), Member (i, k), y, a, b, e]
-             fun renamed es th p = Q.replace es th p
+             val ts = [k, p, a, m, y, a', b', e]
              val body = Conj (IsS (n0, i), y)
              val premises =
-               [renamed [a_is] two (tx (fo, n1, Member (i, c), a)), renamed [b_is] one (tx (fo, n1, Member (i, k), b)),
-                into_ways Nil (a_is, Q.equal [e_is] (Conj (e, y), body)) (by (values class_atom [i, y] :: known) (two_ways Nil (atom, body))),
-                into_ways Nil (e_is, Q.equal [b_is] (Some (k, b), Some (k, old_atom'))) (by (values set_translated [i, k] :: known) (two_ways Nil (IsS (n0, i), Some (k, old_atom')))),
-                renamed [e_is] (by (values set_formula [i, n0] :: known) (In (IsS (n0, i), f))) (In (e, f)),
-                renamed [a_is] (E4.code_is_set known atom) (Set a), renamed [b_is] (E4.code_is_set known old_atom') (Set b)]
-           in by (values class_shape ts :: premises @ List.map (E4.code_is_set known) [k, p, Member (i, c), Member (i, k), y] @ known) goal end))))) end
+               [Q.replace [a_is, a'_is] two (tx (fo, n1, a, a')), Q.replace [b'_is, m_is] one (tx (fo, n1, m, b')),
+                into_ways Nil (a'_is, Q.equal [e_is] (Conj (e, y), body)) (by (values class_atom [i, y] :: known) (two_ways Nil (atom, body))),
+                into_ways Nil (e_is, Q.equal [b'_is] (Some (k, b'), Some (k, old_atom'))) (by (values set_translated [i, k] :: known) (two_ways Nil (IsS (n0, i), Some (k, old_atom')))),
+                Q.replace [e_is] (by (values set_formula [i, n0] :: known) (In (IsS (n0, i), f))) (In (e, f)),
+                Q.replace [a'_is] (E4.code_is_set known atom) (Set a'), Q.replace [b'_is] (E4.code_is_set known old_atom') (Set b')]
+             val th = by (values class_shape ts :: Q.replace [m_is] (E4.code_is_set known (Member (i, k))) (Set m) :: premises @ known) (provable_y (Both (a, Conj (Some (k, m), p))))
+           in by [values into_second [a, c, Conj (Some (k, m), p)], th, Q.transitive c_is (Q.equal [Q.transitive b_is (Q.symmetric (Q.equal [m_is] (Some (k, m), IsSet k i)))] (Conj (b, p), Conj (Some (k, m), p)))] goal end)))))) end
 end;
