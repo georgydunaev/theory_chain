@@ -19,7 +19,7 @@ val _ =
     test "equal letters" (theorem "letter" CodeTheorems.equal_parts) (every ["i", "i'"] (chain (sets ["i", "i'"] @ [Equal (Letter i, Letter i')]) (Equal (i, i'))));
     test "an implication and (all i p) are different" (theorem "-> and all" CodeTheorems.different) (every ["p", "q", "i'", "p'"]
       (chain (sets ["p", "q", "i'", "p'"]) (Not (Equal (To (p, q), All (i', p'))))));
-    check "codes: 21 pairs of different kinds, 5 kinds with parts" (List.length CodeTheorems.different = 21 andalso List.length CodeTheorems.equal_parts = 5
+    check "codes: 28 pairs of different kinds, 6 kinds with parts" (List.length CodeTheorems.different = 28 andalso List.length CodeTheorems.equal_parts = 6
       andalso List.all (fn (_, th) => List.null (Stage04.assumptions th)) (CodeTheorems.different @ CodeTheorems.equal_parts));
     ListPair.appEq (fn (th, c) => test "the formulas are closed" th (Forall ("w", Clauses.formula (Formulas w) c)))
       (CodeTheorems.formulas_closed, formula_clauses w);

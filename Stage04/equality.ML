@@ -6,6 +6,7 @@
 functor TermEquality (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
                       val definitions : Kernel.theorem list) :
 sig
+  val sides : S.theorem -> Terms.term * Terms.term                          (* s and t, from a theorem (s = t) *)
   val reflexive : Terms.term -> S.theorem                                   (* (t = t) *)
   val symmetric : S.theorem -> S.theorem                                    (* from (s = t): (t = s) *)
   val transitive : S.theorem -> S.theorem -> S.theorem                      (* from (r = s) and (s = t): (r = t) *)

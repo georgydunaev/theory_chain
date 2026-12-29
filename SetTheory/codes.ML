@@ -18,6 +18,7 @@ struct
     val all = code "all" ["i", "p"] 4 (Ordered (i, p))
     val empty = code "nil" [] 5 EmptyClass
     val cons = code "cons" ["p", "l"] 6 (Ordered (p, Variable "l"))
+    val abstract = code "abstract" ["i", "p"] 7 (Ordered (i, p))
   in
     val Bottom = falsum []                                   (* the code of _|_ *)
     fun Letter i = letter [i]                                (* a propositional letter *)
@@ -26,12 +27,14 @@ struct
     fun All (i, p) = all [i, p]                              (* the code of (all i p) *)
     val Nil = empty []                                       (* the empty list *)
     fun Cons (p, l) = cons [p, l]                            (* the list l with p in front *)
+    fun Abstract (i, p) = abstract [i, p]                    (* the code of the class term {i | p} *)
     fun Negation p = To (p, Bottom)
     (* name, variables, the code, its number and its parts *)
     val kinds = [("_|_", [], Bottom, 0, EmptyClass), ("letter", ["i"], Letter i, 1, i),
       ("->", ["p", "q"], To (p, q), 2, Ordered (p, q)), ("in", ["i", "j"], Member (i, j), 3, Ordered (i, j)),
       ("all", ["i", "p"], All (i, p), 4, Ordered (i, p)), ("nil", [], Nil, 5, EmptyClass),
-      ("cons", ["p", "l"], Cons (p, Variable "l"), 6, Ordered (p, Variable "l"))]
+      ("cons", ["p", "l"], Cons (p, Variable "l"), 6, Ordered (p, Variable "l")),
+      ("class", ["i", "p"], Abstract (i, p), 7, Ordered (i, p))]
     val kind_number = number
 
     (* the propositional formulas with letters from the class w *)
