@@ -48,17 +48,11 @@ struct
   end
 end;
 
+(* sum_of_fractions, product_of_fractions: the laws of cut_operations.ML for the two operations on fractions, and that 0 or 1 is
+   neutral. fractions_distribute: distributes (Fractions, ByValue, FractionSum, FractionProduct). sum_of_reals, product_of_reals:
+   every law_names p, for each p of sum_laws and product_laws. The steps with fractions are also used in subtraction.ML *)
 functor RealNumbers (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
-                     val definitions : Kernel.theorem list) :
-sig
-  (* the laws of cut_operations.ML for the two operations on fractions *)
-  val sum_of_fractions : S.theorem list
-  val product_of_fractions : S.theorem list
-  val fractions_distribute : S.theorem                     (* distributes (Fractions, ByValue, FractionSum, FractionProduct) *)
-  (* every law_names p, for each p of sum_laws and product_laws *)
-  val sum_of_reals : S.theorem list
-  val product_of_reals : S.theorem list
-end =
+                     val definitions : Kernel.theorem list) =
 struct
   structure F = FractionLaws (structure Before = Before structure S = S val definitions = definitions)
   structure Operations = CutOperations (structure Before = Before structure S = S val definitions = definitions)
@@ -183,6 +177,15 @@ struct
       by_pairs (ListPair.map (fn ((x, parts), x_in) => (x, x_in, parts)) (xs, ins)) goal proof)
   val (x_parts, y_parts, z_parts) = (("x", ("a", "b")), ("y", ("c", "d")), ("z", ("e", "g")))
 
+  (* from (r = 0): the fraction (r, s) is a least element. known: r and s are numbers *)
+  fun no_numerator known (r, s) e =
+    is (least (Fractions, order) (pair (r, s))) (every [("s", ("i", "j"))] (below (pair (r, s), Variable "s")) (fn [i_in, j_in, _] => fn _ =>
+      let
+        val (known, i, j) = (i_in :: j_in :: known, N (Variable "i"), N (Variable "j"))
+        val none = follow [Q.equal [e] (t (N r ** j), t (Zero ** j)), equation known (Zero ** j, Zero)]
+        val th = Q.replace [turned none] (law_of_zero known (i ** N s)) (AtMost p (t (N r ** j), t (i ** N s)))
+      in by [th, parts_law (List.map (number_in known) [N r, N s, i, j]) (r, s) (t i, t j)] (below (pair (r, s), pair (t i, t j))) end))
+
   fun laws_of (operation as {name, top, shape, neutral, more, middle, factor} : operation) =
     let
       val value = value_law operation
@@ -249,12 +252,7 @@ struct
             val one_in = is_in known X' b_not
             (* the numerator of x is 0: x is a least element *)
             val first = from (Equal (a, zero)) (fn e =>
-              let val low = is (least (Fractions, order) one) (every [("s", ("i", "j"))] (below (one, Variable "s")) (fn [i_in, j_in, _] => fn _ =>
-                    let
-                      val (known, i, j) = (i_in :: j_in :: known, N (Variable "i"), N (Variable "j"))
-                      val none = follow [Q.equal [e] (t (A ** j), t (Zero ** j)), equation known (Zero ** j, Zero)]
-                      val th = Q.replace [turned none] (law_of_zero known (i ** B)) (AtMost p (t (A ** j), t (i ** B)))
-                    in by [th, order_at known (X', (i, j))] (below (one, fraction (i, j))) end))
+              let val low = no_numerator known (a, b) e
               in found (one, one_in, by [low] (Or (less order (one, one), least (Fractions, order) one)), assume premise) end)
             (* it is h + 1: with n = factor + 1 and j = h * n + factor, u = (j, b * n) *)
             val second = from (nonzero a) (fn a_not => one_before "h" (a, i1) a_not (fn h_in => fn a_is =>
