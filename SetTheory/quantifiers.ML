@@ -15,6 +15,9 @@ struct
     fun ins c ts = List.map (fn t => In (t, c)) ts
     fun differ (s, t) = Not (Equal (s, t))
   in
+    (* the pair of Names, but with fixed names for its bound variables: so terms can be put into it in any order *)
+    local val pair = symbol "pair" ["s", "t"] (Ordered (v "s", v "t"))
+    in fun Ordered (s, t) = pair [s, t] end
     fun Triple (s, t, r) = Ordered (s, Ordered (t, r))
     fun Quadruple (s, t, r, u) = Ordered (s, Triple (t, r, u))
 
@@ -86,6 +89,8 @@ sig
      in h be in g and not be free in a. If x is provable from t, and only variables from h are generalised, then (a -> x) is
      provable from s, and only variables from g are generalised *)
   val deduction : S.theorem
+  (* w: the class of formulas has the three rules formula_rules and all_rule of hilbert.ML *)
+  val formula_facts : S.theorem list
 end =
 struct
   structure H = Hilbert (structure Before = Before structure S = S val definitions = definitions)
@@ -165,4 +170,5 @@ struct
     in close ws (without (formula_facts @ facts (s, g) @ facts (t, h)) th) end
   val only_formulas = for_classes ["w", "s", "g"] only_formulas_v
   val deduction = for_classes ["w", "s", "t", "g", "h", "a"] (given [In (a, f), one_more, fewer] deduction_v)
+  val formula_facts = List.map (generalisation "w") formula_facts
 end;

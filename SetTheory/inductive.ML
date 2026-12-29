@@ -48,7 +48,6 @@ sig
      classes can use variables. defined c clauses: the hypotheses, proved for c, the least class, perhaps with other names for
      bound variables *)
   val assumed : Terms.term -> Clauses.clause list -> definition
-  structure Tools : sig structure Q : sig val equal : S.theorem list -> Terms.term * Terms.term -> S.theorem end end
   val defined : Terms.term -> Clauses.clause list -> S.theorem list
 end =
 struct

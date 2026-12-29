@@ -54,7 +54,7 @@ struct
     | Class (x, p) =>
         let
           (* the same class with other bound variables, if this is necessary *)
-          val q = if free_for (t, x, p) then p else Q.with_new_names (x :: variables_of_term t) p
+          val q = if free_for (t, x, p) then p else Q.with_new_names t p
           val {set, condition, back} = membership (t, x, q)
           val both = And (Set t, substitute (t, x, q))
           val law = and_intro (implied (In (t, Class (x, q))) (fn h => and_intro (use h set) (use h condition)))
@@ -124,7 +124,7 @@ struct
   fun the_only (c, y, p) holds only =
     let
       val result = Equal (The (y, p), c)
-      val p = if free_for (c, y, p) then p else Q.with_new_names (y :: variables_of_term c) p
+      val p = if free_for (c, y, p) then p else Q.with_new_names c p
       val at_c = substitute (c, y, p)
       val every = Forall (y, Implies (p, Equal (Variable y, c)))
       val _ = if free_in_term y c then raise Fail "the_only: the variable is free in the term" else ()

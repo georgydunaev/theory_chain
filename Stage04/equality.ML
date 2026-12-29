@@ -27,8 +27,9 @@ sig
   val renamed_class : Terms.variable -> Terms.variable * Terms.formula -> S.theorem
   (* from (all x p): p[t/x]. If t is not free for x in p, the bound variables of p get new names first *)
   val put : Terms.term -> S.theorem -> S.theorem
-  (* p with new names, not in the list, for all its bound variables *)
-  val with_new_names : Terms.variable list -> Terms.formula -> Terms.formula
+  (* p with new names for those of its bound variables that are free in the term. All other names stay, so a large formula is
+     changed only where this is necessary *)
+  val with_new_names : Terms.term -> Terms.formula -> Terms.formula
 end =
 struct
   structure Rules = TermRules (S)
@@ -186,10 +187,12 @@ struct
         val h = Equal (s, t)
     in use e (discharge h (generalisation k (equivalent [assume h] (In (x, s), In (x, t))))) end
 
-  fun with_new_names avoid p =
+  fun with_new_names t p =
     let
+      val avoid = List.filter (fn x => free_in_term x t) (variables_of_term t)
       fun bound avoid (x, p) =
-        let val z = L.other_than (x :: avoid @ variables p) in (z, substitute (Variable z, x, formula (z :: x :: avoid) p)) end
+        if not (List.exists (fn y => y = x) avoid) then (x, formula avoid p) else
+        let val z = L.other_than (x :: avoid @ variables p) in (z, substitute (Variable z, x, formula (z :: avoid) p)) end
       and formula avoid p =
         case p of
           False => False
@@ -202,6 +205,6 @@ struct
   fun put t a = case statement a of
       Forall (x, p) =>
         if free_for (t, x, p) then all_elim t a
-        else all_elim t (replace [] a (Forall (x, with_new_names (x :: variables_of_term t) p)))
+        else all_elim t (replace [] a (Forall (x, with_new_names t p)))
     | _ => raise Fail "put: not a formula (all x p)"
 end;

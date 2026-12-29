@@ -7,12 +7,13 @@ structure Symbols =
 struct
   open Terms
   (* t with new names for its bound variables, the n-th is name.n, and then the terms given for the variables xs of t. Such a
-     name is never free in a term that is given. So the same term results from any way to put terms into it *)
+     name is never free in a term that is given. So the same term results from any way to put terms into it. A name with a point
+     stays, because it comes from another symbol: so the terms inside t are not changed, and equal terms are found at once *)
   fun symbol name xs t =
     let
       val count = ref 0
       fun bound (x, p) =
-        let val z = (count := !count + 1; name ^ "." ^ Int.toString (!count))
+        let val z = if Char.contains x #"." then x else (count := !count + 1; name ^ "." ^ Int.toString (!count))
         in (z, substitute (Variable z, x, formula p)) end
       and formula p =
         case p of
@@ -55,7 +56,7 @@ struct
   (* from p[t/x], perhaps with other names for bound variables: (exists x p) *)
   fun witness (t, x, p) th = Rules.exists_intro (t, x, p) (Q.replace [] th (substitute (t, x, p)))
   (* p[t/x], with new names for bound variables if this is necessary *)
-  fun put_in (t, x, p) = substitute (t, x, if free_for (t, x, p) then p else Q.with_new_names (x :: variables_of_term t) p)
+  fun put_in (t, x, p) = substitute (t, x, if free_for (t, x, p) then p else Q.with_new_names t p)
   (* terms for the first variables of a closed theorem (all x1 (... -> (all x2 ...))), all at once. First these variables get the
      names arg.1, arg.2, ..., so a term with a variable of the theorem is no problem. The premises between the quantifiers, and
      then the one after the last, come first in the result *)
