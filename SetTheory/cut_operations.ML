@@ -125,6 +125,16 @@ struct
       val th = use one (is (Implies (less (term z, value (term s, term t)), smaller (f, r, o') (term s, term t, term z))) (on continuing [s, t, z]))
       val u' = Variable u
     in take u th (fn h => proof (u', part h (In (u', f))) (part h (Or (less (u', term s), least u'))) (part h (less (term z, value (u', term t))))) end
+
+  val (cut_a, cut_b, cut_c) = (Cut (f, r) a, Cut (f, r) b, Cut (f, r) c)
+  fun inside_f (a, cut) x = by [all_elim x (is (Forall ("x", Implies (In (Variable "x", a), In (Variable "x", f)))) (part cut (Inside (a, f))))]
+    (Implies (In (x, a), In (x, f)))
+  fun down (a, cut) (s, t) t_in =                          (* (s <= t -> s in a), from (t in a) *)
+    is (Implies (le (term s, t), In (term s, a))) (on (part cut (closed_down (f, r) a)) [s, (t, t_in)])
+
+  (* s and t have the same elements, from proofs of (z in t) from (z in s), and the reverse *)
+  fun same (s, t) there back =
+    Q.from_elements (generalisation "z" (by [from (In (z, s)) there, from (In (z, t)) back] (Iff (In (z, s), In (z, t)))))
 end;
 
 functor CutOperations (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
@@ -136,12 +146,6 @@ end =
 struct
   structure R = CutOperationRules (structure Before = Before structure S = S val definitions = definitions val name = "o")
   open Terms S R.Tools.Rules R.Tools Names ArithmeticNames CutNames CutOperationNames R
-  val (cut_a, cut_b, cut_c) = (Cut (f, r) a, Cut (f, r) b, Cut (f, r) c)
-  fun inside_f (a, cut) x = by [all_elim x (is (Forall ("x", Implies (In (Variable "x", a), In (Variable "x", f)))) (part cut (Inside (a, f))))]
-    (Implies (In (x, a), In (x, f)))
-  fun down (a, cut) (s, t) t_in =                          (* (s <= t -> s in a), from (t in a) *)
-    is (Implies (le (term s, t), In (term s, a))) (on (part cut (closed_down (f, r) a)) [s, (t, t_in)])
-
   (* ---- a o b is a cut ---- *)
   val is_cut =
     let
@@ -171,9 +175,6 @@ struct
     in given [cut_a, cut_b] (by [inside_f', down', up, proper] (Cut (f, r) ab)) end
 
   (* ---- the laws ---- *)
-  (* s and t have the same elements, from proofs of (z in t) from (z in s), and the reverse *)
-  fun same (s, t) there back =
-    Q.from_elements (generalisation "z" (by [from (In (z, s)) there, from (In (z, t)) back] (Iff (In (z, s), In (z, t)))))
   fun swapped (a, b) z_in = out_of (a, b) (z, z_in) ("x", "y") (fn (s, t) => fn (one, two, less_xy) =>
     into (b, a) (in_f (a, b) (z, z_in)) (y, x) (two, one, Q.replace [turned (s, t)] less_xy (less (z, value (y, x)))))
   val commutative = given [cut_a, cut_b] (same (both (a, b), both (b, a)) (swapped (a, b)) (swapped (b, a)))
