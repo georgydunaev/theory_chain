@@ -262,7 +262,8 @@ Then:
   Formulas with quantifiers, the logic of Stage00, and the deduction theorem for one class of assumptions:
   SetTheory/quantifiers.ML. 2.2 in Stage04, where each proved formula has its own list of assumptions:
   SetTheory/sequents.ML. 2.5 in Stage04, replacement: SetTheory/replacement.ML. 2.9 in Stage04, the law of Leibniz:
-  SetTheory/leibniz.ML. Next: 2.10 in Stage04, class terms
+  SetTheory/leibniz.ML. 2.10 in Stage04, class terms: the definitions are in
+  SetTheory/expressions.ML; the theorem is next
 
 Not needed for this path, can be done at any time: 1.4, 1.6, 1.7, 2.6, 2.11, 2.12.
 
