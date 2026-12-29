@@ -70,7 +70,7 @@ struct
 
   (* ---- numbers, for p and q ---- *)
   structure M = Numbers (structure Before = Before structure S = S val definitions = definitions)
-  val before =                                             (* if n is not 0, then (n = h + 1) for some number h *)
+  val predecessor =                                             (* if n is not 0, then (n = h + 1) for some number h *)
     let
       fun some n = Exists ("h", And (number h, Equal (n, After h)))
       fun f n = Implies (nonzero n, some n)
@@ -79,7 +79,7 @@ struct
     in M.induction ("n", f n) first (is (Forall ("n", Implies (number n, Implies (f n, f (after n)))))
          (generalisation "n" (given [number n, f n] (by [next] (f (After n)))))) end
   fun one_before x (n, n_in) no proof =
-    take x (use no (use n_in (values before [n]))) (fn th => proof (by [th] (number (Variable x))) (by [th] (Equal (n, After (Variable x)))))
+    take x (use no (use n_in (values predecessor [n]))) (fn th => proof (by [th] (number (Variable x))) (by [th] (Equal (n, After (Variable x)))))
   (* from (s is at most t): a proof from (x is a number) and (s + x = t) *)
   fun difference x (s, t) th proof =
     take x (is (AtMost p (s, t)) th) (fn h => proof (by [h] (number (Variable x))) (by [h] (Equal (At p (s, Variable x), t))))
@@ -287,7 +287,7 @@ struct
                      val with_h = (shape (Inc H, B, C, D) ** G) ** n
                      val sum = follow [equation known (left' ++ factor, with_h), Q.equal [a_is] (t with_h, t (left ** n)), turned whole,
                        equation known ((right ++ Inc K) ** n, (right' ++ more) ++ factor)]
-                     val sum = use sum (law cancel (numbers_in known [left', right' ++ more, factor]) (List.map t [left', right' ++ more, factor]))
+                     val sum = use sum (cancel (numbers_in known [left', right' ++ more, factor]) (List.map t [left', right' ++ more, factor]))
                      val near = from (below (fraction uy, three)) (fn less =>
                        let
                          val less = by [less, order_at known (uy, Z')] (AtMost p (t left', t right'))
