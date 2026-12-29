@@ -51,3 +51,5 @@ One theorem, in one folder of the workshop (`cd Stage00/workshop`):
     ./check.sh connectives                  # in BASE and in the kernel of Stage00
     ./check.sh deduction base               # only in BASE
     ./check.sh deduction stage01            # also in the kernel of Stage01, with the number of steps
+
+`class_terms` is the longest one: about 15 minutes and 9 GB of memory.

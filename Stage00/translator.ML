@@ -853,11 +853,32 @@ struct
           B.Meta _ => true | B.Imp (a, b) => has_meta a orelse has_meta b | B.All a => has_meta a
         | B.In (s, t) => in_term s orelse in_term t | B.Eq (s, t) => in_term s orelse in_term t | B.Bot => false
       and in_term t = case t of B.Abs p => has_meta p | B.App (_, ts) => List.exists in_term ts | _ => false
-      (* the theorems that a proof refers to *)
-      fun references (D.Seq (_, p, t, _)) found =
-        case t of
-          D.Hyp => found | D.Th _ => if List.exists (fn q => q = p) found then found else p :: found
-        | D.Ap (a, b) => references a (references b found) | D.Lam (_, a) => references a found | D.Gen (_, a) => references a found
+      (* a quick hash: of the outermost signs only *)
+      fun outline 0 _ = 0w1
+        | outline n p =
+            let fun term t = case t of B.Free x => Word.fromInt (String.size x) + 0w5 | B.Bound i => Word.fromInt i + 0w40 | B.Abs q => mix (0w11, outline (n - 1) q) | _ => 0w9
+            in case p of
+                B.Bot => 0w2 | B.In (s, t) => mix (mix (0w3, term s), term t) | B.Eq (s, t) => mix (mix (0w13, term s), term t)
+              | B.Imp (a, b) => mix (mix (0w19, outline (n - 1) a), outline (n - 1) b) | B.All a => mix (0w23, outline (n - 1) a) | B.Meta (m, _) => hash_string m end
+      (* the theorems that a proof refers to, each once. A part without assumptions is looked at once *)
+      fun references a =
+        let
+          (* a part and a theorem can have the same statement: then the theorem is still a reference *)
+          val (parts, theorems) : B.form list array * B.form list array = (Array.array (1009, []), Array.array (1009, []))
+          fun go (D.Seq (hs, p, t, _)) found =
+            let
+              fun inside () =
+                case t of
+                  D.Hyp => found | D.Th _ => p :: found
+                | D.Ap (a, b) => go a (go b found) | D.Lam (_, a) => go a found | D.Gen (_, a) => go a found
+              fun place () = Word.toInt (Word.mod (outline 8 p, 0w1009))
+            in
+              if not (List.null hs) then inside () else
+              let val (i, seen) = (place (), case t of D.Th _ => theorems | _ => parts) in
+                if List.exists (fn q => q = p) (Array.sub (seen, i)) then found
+                else (Array.update (seen, i, p :: Array.sub (seen, i)); inside ()) end
+            end
+        in go a [] end
       (* first the theorems that p refers to, each as a proof of its own *)
       fun make p =
         case result p of
@@ -865,7 +886,7 @@ struct
         | NONE =>
             let
               val _ = case origin p of
-                  SOME (D.Proved a) => List.app (fn q => if has_meta q orelse not (Option.isSome (origin q)) then () else ignore (make q)) (references a [])
+                  SOME (D.Proved a) => List.app (fn q => if has_meta q orelse not (Option.isSome (origin q)) then () else ignore (make q)) (references a)
                 | _ => ()
               val th = theorem (reference [] p)
             in (Array.update (results, slot p, (p, th) :: Array.sub (results, slot p)); forget (); th) end
