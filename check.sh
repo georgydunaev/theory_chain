@@ -39,7 +39,7 @@ set_theory() {     # FILE...: after the files of the stages
     $P/language.ML $P/kernel.ML $P/rules.ML $P/tautology.ML $P/equality.ML $P/named_terms.ML $P/to_stage03.ML $P/without_names.ML \
     tools.ML relations.ML inductive.ML "$@"
 }
-set_theory relations_test.ML &
+set_theory tools_test.ML relations_test.ML &
 jobs="$jobs $!"
 set_theory numbers.ML numbers_test.ML arithmetic.ML arithmetic_test.ML &
 jobs="$jobs $!"
@@ -93,12 +93,12 @@ jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   axioms.ML proof_lists.ML programs.ML checker.ML stage_checkers.ML stage04_checker_test.ML &
 jobs="$jobs $!"
-set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
-  class_laws.ML atom_laws.ML translation.ML class_terms.ML nothing_new.ML nothing_new_test.ML &
-jobs="$jobs $!"
 # the tests above run at the same time; wait for each, and stop if one failed
 failed=0
 for job in $jobs; do wait "$job" || failed=1; done
+# this one needs much memory, so it runs alone
+(set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
+  class_laws.ML atom_laws.ML translation.ML class_terms.ML nothing_new.ML nothing_new_test.ML) || failed=1
 [ $failed = 0 ] || { echo KERNEL_TESTS_FAILED; exit 1; }
 [ "$1" = kernels ] && exit 0
 workshop() {       # COMMAND of Stage00/workshop, with its arguments

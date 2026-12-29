@@ -105,7 +105,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   follows from this run.
   `SetTheory/natural.ML`: the coded logic of Stage01, and tools for proofs about it.
   `SetTheory/hilbert.ML`: small proofs in the coded logics.
-  `SetTheory/tools.ML`: small steps for the proofs in this folder.
+  `SetTheory/tools.ML`: small steps for the proofs in this folder. `SetTheory/tools_test.ML`: definitions keep the variables of
+  the terms that are put into them.
 - `Stage04/to_stage03.ML`: proofs with class terms, turned into proofs in Stage03.
 - `Stage00_equality_first_stopped/`: earlier work on a first theorem about `=`, with its own copy of the tools.
 

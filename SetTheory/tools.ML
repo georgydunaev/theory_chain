@@ -6,9 +6,22 @@
 structure Symbols =
 struct
   open Terms
+  (* the variables that are bound at a place where z is free *)
+  fun above z =
+    let
+      fun formula names p =
+        case p of
+          False => []
+        | In (s, t) => term names s @ term names t
+        | Implies (p, q) => formula names p @ formula names q
+        | Forall (x, p) => if x = z then [] else formula (x :: names) p
+        | Defined (_, ts) => List.concat (List.map (term names) ts)
+      and term names (Variable x) = if x = z then names else []
+        | term names (Class (x, p)) = formula names (Forall (x, p))
+    in List.foldl (fn (x, xs) => if List.exists (fn y => x = y) xs then xs else x :: xs) [] o term [] end
   (* t with new names for its bound variables, the n-th is name.n, and then the terms given for the variables xs of t. Such a
-     name is never free in a term that is given. So the same term results from any way to put terms into it. A name with a point
-     stays, because it comes from another symbol: so the terms inside t are not changed, and equal terms are found at once *)
+     name is never free in a term that is given: if it is, there is an error. So the same term results from any way to put terms
+     into it. A name with a point stays, because it comes from another symbol: so equal terms are found at once *)
   fun symbol name xs t =
     let
       val count = ref 0
@@ -23,11 +36,15 @@ struct
         | Forall xp => Forall (bound xp)
         | Defined (d, ts) => Defined (d, List.map term ts)
       and term t = case t of Variable _ => t | Class xp => Class (bound xp)
-      (* a term with a name with a point outside, as an inductive definition, has names that need no change *)
-      val body = case t of Class (x, _) => if Char.contains x #"." then t else term t | _ => term t
+      val body = term t
       val places = List.map (fn x => (x, name ^ ".place." ^ x)) xs
       val body = List.foldl (fn ((x, z), t) => substitute_in_term (Variable z, x, t)) body places
-    in fn ts => ListPair.foldlEq (fn ((_, z), t, body) => substitute_in_term (t, z, body)) body (places, ts) end
+      val places = List.map (fn (_, z) => (z, above z body)) places
+      fun put ((z, names), t, body) =
+        case List.find (fn x => free_in_term x t) names of
+          SOME x => raise Fail (name ^ ": the variable " ^ x ^ " of a term is bound in this symbol")
+        | NONE => substitute_in_term (t, z, body)
+    in fn ts => ListPair.foldlEq put body (places, ts) end
 end;
 
 functor Tools (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
