@@ -19,17 +19,12 @@ struct
   end
 end;
 
-functor Distributive (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
-                      val definitions : Kernel.theorem list) :
-sig
-  val general : S.theorem                                  (* for all general_names: general_law *)
-  val reals : S.theorem                                    (* real_law *)
-end =
+functor DistributiveCuts (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
+                          val definitions : Kernel.theorem list) =
 struct
   (* the steps for the operation s, and for m *)
   structure Sum = CutOperationRules (structure Before = Before structure S = S val definitions = definitions val name = "s")
   structure Product = CutOperationRules (structure Before = Before structure S = S val definitions = definitions val name = "m")
-  structure RN = RealNumbers (structure Before = Before structure S = S val definitions = definitions)
   open Terms S Sum.Tools.Rules Sum.Tools Names ArithmeticNames CutNames CutOperationNames DistributiveNames
   val [f, r, s, m, a, b, c, t, u, v, w, x, y, z] =
     List.map Variable ["f", "r", "s", "m", "a", "b", "c", "t", "u", "v", "w", "x", "y", "z"]
@@ -108,7 +103,18 @@ struct
   val general =
     let val th = Q.from_elements (generalisation "z" (by [there, back] (Iff (In (z, left), In (z, right)))))
     in close general_names (is general_law (given (premises (f, r, s, m)) th)) end
+end;
 
+functor Distributive (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
+                      val definitions : Kernel.theorem list) :
+sig
+  val general : S.theorem                                  (* for all general_names: general_law *)
+  val reals : S.theorem                                    (* real_law *)
+end =
+struct
+  structure RN = RealNumbers (structure Before = Before structure S = S val definitions = definitions)
+  structure General = DistributiveCuts (structure Before = Before structure S = S val definitions = definitions)
+  open General
   val reals =
     let
       open FractionNames RealNames
