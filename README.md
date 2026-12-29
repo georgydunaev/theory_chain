@@ -63,6 +63,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   provable in Stage00. `SetTheory/sequents_test.ML`: the statements and small cases.
   `SetTheory/replacement.ML`: the theorem that justifies Stage02: its theorems are theorems of Stage01.
   `SetTheory/replacement_test.ML`: the statements, and cases in which the definitions must hold or must fail.
+  `SetTheory/leibniz.ML`: the theorem that justifies Stage03: its theorems are theorems of Stage02, if extensionality is
+  provable. `SetTheory/leibniz_test.ML`: the statements, and cases in which the definitions must hold or must fail.
   `SetTheory/natural.ML`: the coded logic of Stage01, and tools for proofs about it.
   `SetTheory/hilbert.ML`: small proofs in the coded logics.
   `SetTheory/tools.ML`: small steps for the proofs in this folder.

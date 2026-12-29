@@ -5,25 +5,27 @@ struct
   open Terms
   (* for all variables: if side, and the premises are in the class, then the result is in the class, if it is a set *)
   type clause = {variables : variable list, side : formula, premises : term list, result : term}
+  (* the bound names of a definition: the class, its elements, and class.x for the variable x of a clause. Nothing else has such a
+     name. So all formulas about one definition have the same bound names, and no name must be changed when a term is put in *)
+  val (class_name, element_name) = ("class.k", "class.x")
+  fun variable_name x = "class.." ^ x
   fun formula c ({variables, side, premises, result} : clause) =
-    List.foldr Forall (List.foldr Implies (In (result, c)) (side :: List.map (fn t => In (t, c)) premises @ [Set result])) variables
+    let
+      val p = List.foldr Implies (In (result, c)) (side :: List.map (fn t => In (t, c)) premises @ [Set result])
+      fun bound (x, p) = let val z = variable_name x in Forall (z, substitute (Variable z, x, p)) end
+    in List.foldr bound p variables end
   fun names ({variables, side, premises, result} : clause) =
     variables @ Terms.variables side @ List.concat (List.map variables_of_term (result :: premises))
-  fun body k clauses t = Forall (k, List.foldr Implies (In (t, Variable k)) (List.map (formula (Variable k)) clauses))
-  (* c is a class with these clauses: it is closed under them, and it is in every class that is closed under them. The two bound
-     variables have fixed names that are free nowhere. So a term may be put for a variable c, and the result has the same names *)
+  fun body clauses t =
+    let val k = Variable class_name in Forall (class_name, List.foldr Implies (In (t, k)) (List.map (formula k) clauses)) end
+  (* c is a class with these clauses: it is closed under them, and it is in every class that is closed under them *)
   fun hypotheses c clauses =
     let
-      val (k, x) = ("class.k", "class.x")
-      val least = Forall (x, Implies (In (Variable x, c), In (Variable x, Variable k)))
-    in List.map (formula c) clauses @ [Forall (k, List.foldr Implies least (List.map (formula (Variable k)) clauses))] end
+      val (k, x) = (Variable class_name, Variable element_name)
+      val least = Forall (element_name, Implies (In (x, c), In (x, k)))
+    in List.map (formula c) clauses @ [Forall (class_name, List.foldr Implies least (List.map (formula k) clauses))] end
   (* the class of all sets that are in every class closed under the clauses *)
-  fun Least clauses =
-    let
-      val used = List.concat (List.map names clauses)
-      val k = L.other_than used
-      val x = L.other_than (k :: used)
-    in Class (x, body k clauses (Variable x)) end
+  fun Least clauses = Class (element_name, body clauses (Variable element_name))
 end;
 
 functor Inductive (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
@@ -55,6 +57,10 @@ struct
   open Terms S Tools.Rules Tools Clauses
   type definition = {class : term, closed : theorem list, goals : variable * formula -> formula list,
                      induction : variable * formula -> theorem list -> theorem, cases : unit -> theorem}
+  (* as close, but with the bound names of Clauses.formula *)
+  fun close_clause xs th =
+    let fun bound (x, th) = let val z = variable_name x in S.generalisation z (all_elim (Variable z) (S.generalisation x th)) end
+    in List.foldr bound th xs end
   fun open_variables ({variables, ...} : clause) th = List.foldl (fn (x, th) => all_elim (Variable x) th) th variables
 
   (* the rules for the class least, from the theorems closed, and from every: every x c is the theorem that x is in the class c,
@@ -77,7 +83,7 @@ struct
               val given_here = side :: List.map (fn t => In (t, c)) premises @ [Set result]
               val th = by (open_variables clause (Q.replace [] step (goal (x, p) clause)) :: open_variables clause inside ::
                            in_c result :: List.map in_c premises @ List.map assume given_here) (In (result, c))
-            in close variables (given given_here th) end
+            in close_clause variables (given given_here th) end
           val all = ListPair.mapEq closed_c (clauses, ListPair.zipEq (steps, closed_theorems))
           val h = In (Variable x, least)
           val th = use (assume h) (every_class x c)
@@ -113,28 +119,36 @@ struct
         in induction (x, any) (List.map step (ListPair.zip (List.tabulate (List.length clauses, fn i => i), clauses))) end
     in {class = least, closed = closed_theorems, goals = goals, induction = induction, cases = cases} end
 
-  fun define clauses =
+  (* the definition, and: for each x in the class, x is in every closed class k *)
+  fun define_with_law clauses =
     let
       val least = Least clauses
-      val k = L.other_than (variables_of_term least @ List.concat (List.map names clauses))
-      (* ((t in the class) iff (t is a set, and t is in every closed class k)) *)
-      fun law t = Q.replace [] (N.member (t, least)) (Iff (In (t, least), And (Set t, body k clauses t)))
+      val k = class_name
+      (* t is in the class iff t is a set, and t is in every closed class k. Both directions are proved for a variable z *)
+      val z = Variable element_name
+      val law = Q.replace [] (N.member (z, least)) (Iff (In (z, least), And (Set z, body clauses z)))
+      val z_in = In (z, least)
+      val inside_all = generalisation element_name (discharge z_in (and_right (use (assume z_in) (and_left law))))
+      val back_all = generalisation element_name (discharge (Set z) (discharge (body clauses z)
+        (use (and_intro (assume (Set z)) (assume (body clauses z))) (and_right law))))
       fun closed (clause as {variables, side, premises, result} : clause) =
         let
+          val hyps = List.map (formula (Variable k)) clauses
+          (* t is in each closed class k *)
+          fun inside t =
+            List.foldl (fn (h, th) => use (assume h) th) (all_elim (Variable k) (use (assume (In (t, least))) (all_elim t inside_all))) hyps
+          val step = use (assume side) (open_variables clause (assume (formula (Variable k) clause)))
+          val th = use (assume (Set result)) (List.foldl (fn (t, th) => use (inside t) th) step premises)
+          val all = generalisation k (given hyps th)
+          val set = Q.replace [] (assume (Set result)) (put_in (result, element_name, Set z))
           val given_here = side :: List.map (fn t => In (t, least)) premises @ [Set result]
-          val known = List.map assume given_here
-          val in_k = List.map (formula (Variable k)) clauses
-          val hyps = List.map assume in_k
-          fun inside t = by (all_elim (Variable k) (by (law t :: known) (body k clauses t)) :: hyps) (In (t, Variable k))
-          val step = open_variables clause (assume (formula (Variable k) clause))
-          val th = by (step :: List.map inside premises @ known) (In (result, Variable k))
-          val all = generalisation k (given in_k th)
-        in close variables (given given_here (by (law result :: all :: known) (In (result, least)))) end
+        in close_clause variables (given given_here (use all (use set (all_elim result back_all)))) end
       fun every_class x c =
         let val h = In (Variable x, least)
-        in discharge h (at [c] (by [law (Variable x), assume h] (body k clauses (Variable x)))
+        in discharge h (at [c] (use (assume h) (all_elim (Variable x) inside_all))
              (chain (List.map (formula c) clauses) (In (Variable x, c)))) end
-    in rules least clauses (List.map closed clauses) every_class end
+    in (rules least clauses (List.map closed clauses) every_class, inside_all) end
+  fun define clauses = #1 (define_with_law clauses)
 
   fun assumed c clauses =
     let
@@ -152,22 +166,13 @@ struct
 
   fun defined c clauses =
     let
-      val {class, closed, ...} = define clauses
-      val statements = hypotheses class clauses
-      val n = List.length clauses
-      val (k, premises, x, inside) =
-        case List.nth (statements, n) of
-          Forall (k, p) =>
-            let fun split 0 q = ([], q) | split i (Implies (p, q)) = let val (ps, r) = split (i - 1) q in (p :: ps, r) end
-                  | split _ _ = raise Fail "defined"
-                val (ps, last) = split n p
-            in case last of Forall (x, Implies (h, _)) => (k, ps, x, h) | _ => raise Fail "defined" end
-        | _ => raise Fail "defined"
-      val law = Q.replace [] (N.member (Variable x, class)) (Iff (inside, And (Set (Variable x), body k clauses (Variable x))))
-      val th = all_elim (Variable k) (by [law, assume inside] (body k clauses (Variable x)))
-      val th = generalisation x (discharge inside (by (th :: List.map assume premises) (In (Variable x, Variable k))))
+      val ({class, closed, ...}, inside_all) = define_with_law clauses
+      val (k, x) = (Variable class_name, Variable element_name)
+      val (h, hyps) = (In (x, class), List.map (formula k) clauses)
+      val th = List.foldl (fn (p, th) => use (assume p) th) (all_elim k (use (assume h) (all_elim x inside_all))) hyps
+      val least = generalisation class_name (given hyps (generalisation element_name (discharge h th)))
       val equal = Q.equal [] (class, c)
-    in ListPair.mapEq (fn (p, th) => Q.replace [equal] th p) (hypotheses c clauses, closed @ [generalisation k (given premises th)]) end
+    in ListPair.mapEq (fn (p, th) => Q.replace [equal] th p) (hypotheses c clauses, closed @ [least]) end
 
   fun by_cases ({class, cases, ...} : definition) clauses t goal proof =
     let

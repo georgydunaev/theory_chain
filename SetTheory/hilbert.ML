@@ -56,8 +56,18 @@ struct
           val three = mp (T (c', T (d, d')), T (T (c', d), T (c', d'))) (lifted (c', T (d, d')) th') (frege (c', d, d'))
         in follow (all, T (c', d), T (c', d')) two three end
       fun identity c = mp_under c (T (c, c), c) (weakening (c, c)) (weakening (c, T (c, c)))
+      (* (c and d) is the formula (not (c -> (not d))). From it: c, and d. From both: it *)
+      fun negation c = T (c, B)
+      fun halves (c, d) th =
+        let
+          val inside = T (c, negation d)
+          fun proved e th' = mp (negation (negation e), e) (follow (negation e, inside, B) th' th) (double_negation e)
+        in (proved c (composed (c, B) (c, negation d) (identity c) (weakening (B, d))), proved d (weakening (negation d, c))) end
+      fun both (c, d) th th' =
+        let val h = T (c, negation d)
+        in mp_under h (d, B) (lifted (h, d) th') (mp_under h (c, negation d) (lifted (h, c) th) (identity h)) end
     in {rule = rule', assumption = assumption, weakening = weakening, frege = frege, double_negation = double_negation, mp = mp,
-        lifted = lifted, mp_under = mp_under, follow = follow, composed = composed, identity = identity} end
+        lifted = lifted, mp_under = mp_under, follow = follow, composed = composed, halves = halves, both = both, identity = identity} end
 
   (* the variables and premises of a goal of an induction: proof gets the premises as theorems *)
   fun prove goal proof =

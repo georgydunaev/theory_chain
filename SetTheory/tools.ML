@@ -23,7 +23,8 @@ struct
         | Forall xp => Forall (bound xp)
         | Defined (d, ts) => Defined (d, List.map term ts)
       and term t = case t of Variable _ => t | Class xp => Class (bound xp)
-      val body = term t
+      (* a term with a name with a point outside, as an inductive definition, has names that need no change *)
+      val body = case t of Class (x, _) => if Char.contains x #"." then t else term t | _ => term t
       val places = List.map (fn x => (x, name ^ ".place." ^ x)) xs
       val body = List.foldl (fn ((x, z), t) => substitute_in_term (Variable z, x, t)) body places
     in fn ts => ListPair.foldlEq (fn ((_, z), t, body) => substitute_in_term (t, z, body)) body (places, ts) end

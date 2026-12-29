@@ -95,20 +95,11 @@ struct
           all_monotone (#closed sequents) l known i (cp', cp) (way known (cp', cp))))] end
 
   (* each clause of Stage02 but the last is a clause of Stage01 *)
-  val stage02_v =
-    let
-      val property = ("z", In (v "z", sq))
-      val goals = #goals stage02 property
-      fun variables_before (Forall (x, p)) = x :: variables_before p | variables_before _ = []
-      fun step (n, goal) = prove goal (fn known =>
-        case List.drop (#closed sequents, n) of
-          th :: _ => by (values th (List.map v (variables_before goal)) :: known) (last goal)
-        | [] =>
-            let val h = from_tuple both_ways [l, a, b, p, p'] (use (by known (In (Fivefold (l, a, b, p, p'), re)))
-                          (values replacement_v [Fivefold (l, a, b, p, p')]) :: known)
-            in by (h :: known) (proves l (To (p, p'))) end)
-      and last (Forall (_, p)) = last p | last (Implies (_, p)) = last p | last p = p
-    in #induction stage02 property (List.map step (ListPair.zip (List.tabulate (List.length goals, fn n => n), goals))) end
+  val stage02_v = inclusion stage02 sq (#closed sequents)
+    [fn known =>
+       let val h = from_tuple both_ways [l, a, b, p, p'] (use (by known (In (Fivefold (l, a, b, p, p'), re)))
+                     (values replacement_v [Fivefold (l, a, b, p, p')]) :: known)
+       in by (h :: known) (proves l (To (p, p'))) end]
 
   fun for_classes ws classes th = close ws (for_basic_classes (List.foldl (fn (m, th) => with_class m th) th classes))
   val sequents_here = meaning ("sq", Sequents base (ls, oc, s), sequent_clauses base (ls, oc, s))

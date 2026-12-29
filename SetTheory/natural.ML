@@ -146,11 +146,24 @@ struct
             set_of (formula known result) :: sets_of [l] @ premises @ known) (In (Ordered (l, term result), sq))
     in logic_with rule known end
   fun proves l c = In (Ordered (l, c), sq)
+  (* the class of the definition d is contained in the class target. closed: target is closed under the first clauses of d. others:
+     the proofs for the other clauses, from their premises *)
+  fun inclusion (d : I.definition) target closed others =
+    let
+      val property = ("z", In (v "z", target))
+      fun variables_before (Forall (x, p)) = x :: variables_before p | variables_before _ = []
+      fun last (Forall (_, p)) = last p | last (Implies (_, p)) = last p | last p = p
+      fun steps [] [] [] = []
+        | steps (goal :: goals) (th :: ths) others =
+            prove goal (fn known => by (values th (List.map v (variables_before goal)) :: known) (last goal)) :: steps goals ths others
+        | steps (goal :: goals) [] (proof :: others) = prove goal proof :: steps goals [] others
+        | steps _ _ _ = raise Fail "inclusion: one proof for each clause"
+    in #induction d property (steps (#goals d property) closed others) end
 
   (* ---- quantifiers. From here on the classes f, nf, ff, su have the clauses of quantifiers.ML ---- *)
   val formulas = I.assumed f (formula_clauses w)
   val not_free = I.assumed nf (not_free_clauses (w, f))
-  val free_for = I.assumed ff (free_for_clauses (w, f, nf))
+  val free_for_class = I.assumed ff (free_for_clauses (w, f, nf))
   val substitution = I.assumed su (substitution_clauses (w, f))
   fun closed_by (d : I.definition) n ts = values (List.nth (#closed d, n)) ts
   (* the variable i is not free in (all i p) *)
@@ -170,7 +183,7 @@ struct
       (* the theorem from the clauses with numbers m and n of the two relations *)
       fun finish known c (m, ms) (n, ns) =
         let val t = term c
-        in by (closed_by free_for m ms :: closed_by substitution n ns :: set_of (formula known c) :: tuple_sets [x, x, t] @
+        in by (closed_by free_for_class m ms :: closed_by substitution n ns :: set_of (formula known c) :: tuple_sets [x, x, t] @
                tuple_sets [x, x, t, t] @ known) (both t) end
       val (cp, cq) = (V p, V q)
     in #induction formulas property (ListPair.mapEq (fn (goal, proof) => prove goal (step proof)) (#goals formulas property,
@@ -178,7 +191,7 @@ struct
        fn _ => fn known =>
          let val t = Member (i, j)
              val known = code_set 3 [i, j] :: sets_of [i, j] @ known
-         in by (closed_by free_for 1 [x, x, i, j] :: closed_by substitution 1 [x, x, i, j, i, j] :: Q.reflexive i :: Q.reflexive j ::
+         in by (closed_by free_for_class 1 [x, x, i, j] :: closed_by substitution 1 [x, x, i, j, i, j] :: Q.reflexive i :: Q.reflexive j ::
                 tuple_sets [x, x, t] @ tuple_sets [x, x, t, t] @ known) (both t) end,
        fn at_x => fn known => finish (at_x p :: at_x q :: known) (T (cp, cq)) (2, [x, x, p, q]) (2, [x, x, p, q, p, q]),
        fn at_x => fn known =>
