@@ -32,6 +32,13 @@ struct
     fun difference_premises (f, r, o', n) = operation_laws (f, r, o') @
       [neutral (f, r, o') n, least (f, r) n, grows (f, r, o'), has_room (f, r, o'), subtracts (f, r, o'), archimedean (f, r, o', n)]
 
+    (* for a cut c and a positive e: there is x, in c or least, so that x + e is not in c *)
+    val edge_names = ["f", "r", "o", "n", "c", "e"]
+    val edge_law =
+      let val [f, r, o', n, c, e] = List.map v edge_names
+      in chain (difference_premises (f, r, o', n)) (chain [Cut (f, r) c, In (e, f), positive (f, r) e]
+           (some (x, And (in_or_least (f, r) c x, Not (In (At o' (x, e), c)))))) end
+
     (* the theorems, for all f, r, o, n, a, b, c, from difference_premises (f, r, o, n) *)
     val difference_names = ["f", "r", "o", "n", "a", "b", "c"]
     val difference_laws =
@@ -53,6 +60,7 @@ functor CutDifferences (structure Before : STAGE03 structure S : STAGE04 where t
 sig
   (* every difference_names (chain (difference_premises (f, r, o, n)) p) for each p of difference_laws *)
   val differences : S.theorem list
+  val edge : S.theorem                                     (* every edge_names edge_law *)
 end =
 struct
   structure R = CutOperationRules (structure Before = Before structure S = S val definitions = definitions val name = "o")
@@ -284,4 +292,5 @@ struct
 
   val differences = ListPair.mapEq (fn (p, th) => close difference_names (given all (is p th)))
     (difference_laws, [minus_is_cut, sum_is_whole, nothing_left, cancel_inside, cancel_equal])
+  val edge = close edge_names (is edge_law (given all (values edge [c, e])))
 end;
