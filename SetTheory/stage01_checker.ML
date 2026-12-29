@@ -293,7 +293,7 @@ struct
     in close ["s", "k.s", "k.y", "k.l", "k.x"] (given [Set st, Set y, Set l, Set x, gives, there] th) end
 
   (* s: x is provable from l in Stage01, by one run of the checker. law as above, run: the theorem that the checker gives for some steps
-     a list with the fact (8, (l, x)) in front, as Checker.result_of proves it. l, x, rest: written out, rest is the rest of the list *)
+     a list with the fact (8, (l, x)) in front, as Checker.checker_result proves it. l, x, rest: written out, rest is the rest of the list *)
   fun by_checker law (steps, l, x, rest) run =
     let
       fun tree_set t = case t of

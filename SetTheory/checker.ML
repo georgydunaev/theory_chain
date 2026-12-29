@@ -303,7 +303,9 @@ struct
             in ({k = k, c = c, d = d, sets = [number_set k, c_set, d_set]} :: parts, coded (If (rule_number, Const (number k), Any c, Any d)), th) end
     in all 0 rules end
   (* from a theorem with the variable lookup: the same for the program look *)
-  fun for_look th = use look_law (use look_set (values (close ["m.k"] (given [Set lookup, lookup_law] th)) [Look]))
+  fun for_look th = use look_set (values (close ["m.k"] (discharge (Set lookup) th)) [Look])
+  (* and th may use the law of look for the variable *)
+  fun for_look_with_law th = use look_law (use look_set (values (close ["m.k"] (given [Set lookup, lookup_law] th)) [Look]))
   fun checker_law rules =
     let
       val clauses = List.map rule_clause rules
@@ -387,7 +389,7 @@ struct
       (* and now the program look for the variable *)
       val step = step_program rules
       val step_set = is (Set (coded step)) (for_look all_set)
-      val step_law = is (works_always (coded step)) (for_look (without_ev (steps (ListPair.zipEq (parts, rules)))))
+      val step_law = is (works_always (coded step)) (for_look_with_law (without_ev (steps (ListPair.zipEq (parts, rules)))))
       (* ---- all steps: the result is a proof list. As look_says, for the input (loop, s) ---- *)
       (* for a variable Step in place of the program for one step, since that is large *)
       val Step = v "m.p"
@@ -544,9 +546,6 @@ struct
       val th = values (for_results (discharge all_in_gd th)) [AllSets]
       val all = generalisation "t" (discharge (Set (v "t")) (by [N.member (v "t", AllSets), assume (Set (v "t"))] (In (v "t", AllSets))))
     in use (is (case statement th of Implies (h, _) => h | _ => raise Fail "about_results") all) th end
-  fun result_of programs prog input =
-    let val (y, th) = run_program {known = [], unfold = fn _ => fn _ => raise Fail "result_of: not a program"} programs prog input
-    in (y, is (In (Triple (coded prog, tree_term input, tree_term y), Results)) (about_results th)) end
 
   (* ---- the result of the checker for the steps input. The program is a large term. So this is first proved for variables in
      place of the programs look, step and loop, where it is assumed that what they do is what their parts do ---- *)

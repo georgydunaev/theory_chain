@@ -9,7 +9,6 @@ val _ =
     (* _|_ is given, and (p -> q) follows from p and q *)
     val rules : rule list = [{variables = [], different = [], premises = [], result = C (0, K No_parts)},
       {variables = ["p", "q"], different = [], premises = [X "p", X "q"], result = C (2, D (X "p", X "q"))}]
-    val programs = [look, loop_program rules]
     val bottom = Pair_tree (Number 0, Nothing)
     fun step (n, values) = Pair_tree (Number n, values)
     fun list ts = List.foldr cons_tree nil_tree ts

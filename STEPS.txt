@@ -214,8 +214,9 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
      Helps:   a large computation can replace a long proof.
      Note:    started: SetTheory/proof_lists.ML. A proof is a finite list, and what the rules prove is what occurs in such a
               list. SetTheory/programs.ML: programs coded as sets, and their results.
-              SetTheory/checker.ML: for each list of rules, the checker as such a program, with the theorem. Next: the rules of a
-              stage in the form that this checker reads.
+              SetTheory/checker.ML: for each list of rules, the checker as such a program, with the theorem.
+              SetTheory/stage01_checker.ML: the theorem for Stage01: what this checker accepts is provable in Stage01.
+              Not proved: that the checker accepts a proof of each theorem. Next: Stage02 to Stage04.
 
 4.3  From "F is provable" to F  [axiom]
      This looks harmless but makes the theory stronger: by the theorem of Loeb, a consistent theory of this kind
