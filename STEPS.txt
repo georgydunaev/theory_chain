@@ -210,7 +210,7 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
      Note:    done for real numbers that are not negative: SetTheory/order.ML, cuts.ML, fractions.ML. Addition
               and multiplication: cut_operations.ML, sums.ML, real_numbers.ML, distributive.ML. Subtraction:
               cut_difference.ML, subtraction.ML. Negative numbers: signed.ML, with the laws of +, * and the order.
-              Not done: division, and least upper bounds for families with negative numbers.
+              Division: reciprocal.ML, division.ML. Not done: least upper bounds for families with negative numbers.
 
 
 4. THE SYSTEM SPEAKS ABOUT ITSELF
