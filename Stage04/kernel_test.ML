@@ -1,19 +1,18 @@
-(* theory_chain/Stage04/class_terms_test.ML: proofs with class terms, translated to Stage03, Stage02 and Stage00, and
-   wrong steps that must fail. Load after ../Stage03/kernel_test.ML and to_stage03.ML. *)
-functor TermProofs (S : STAGE03) =
+(* theory_chain/Stage04/kernel_test.ML: right steps that must succeed and wrong steps that must fail, in the kernel of
+   Stage04 and in the translations to Stage03, Stage02 and Stage00. Load after ../Stage03/kernel_test.ML, kernel.ML,
+   rules.ML and to_stage03.ML. *)
+(* reflexive: (x = x) for the variable a, in the stage before. translated: the result of the translation is right *)
+functor TermProofs (structure C : STAGE04 val reflexive : C.stage03 val assumed : C.stage03 val translated : C.theorem -> bool) =
 struct
   local
-    structure C = ClassTerms (structure S = S val definitions = [part_definition])
-    structure E = EqualityRules (structure S = S val definitions = [])
-    open Terms C
+    structure Rules = TermRules (C)
+    open Terms C Rules
     fun use a f = modus_ponens a f
     val [a, b, x, y, z] = List.map Variable ["a", "b", "x", "y", "z"]
-    fun is f th = List.null (assumptions th) andalso statement th = f andalso
-      List.null (S.assumptions (result th)) andalso S.statement (result th) = translation f
+    fun is f th = List.null (assumptions th) andalso statement th = f andalso translated th
     fun part (s, t) = Defined ("part", [s, t])
     val with_x = Class ("y", In (y, x))                                      (* {y | y in x} *)
-    (* (all x p) -> p[t/x] *)
-    fun instance t (x, p) = let val h = Forall (x, p) in discharge h (all_elim t (assume h)) end
+    fun instance t (x, p) = instantiation (t, x, p)          (* (all x p) -> p[t/x] *)
     fun instances t p = (t, p, Implies (Forall ("x", p), substitute (t, "x", p)))
     val t = Class ("z", In (z, a))
     val russell = Class ("x", Not (In (x, x)))
@@ -40,7 +39,6 @@ struct
     val theorems = List.map (fn (name, (t, p, _)) => (name, instance t ("x", p))) cases @
       [("the class of Russell is not a set", no_set)]
     val formulas = List.map (fn (_, (_, _, f)) => f) cases @ [Not (Set russell)]
-    val results = List.map (fn (name, th) => (name, result th)) theorems
     fun rules system =
       let
         fun test name ok = check (system ^ ": " ^ name) ok
@@ -55,32 +53,58 @@ struct
         ListPair.appEq (fn ((name, th), f) => test name (is f th)) (theorems, formulas);
         test "the elements of a class term, for a variable" (law a andalso law x andalso law (Variable "v0"));
         test "the elements of a class term, for a class term" (law t);
-        test "a theorem without class terms" (is (Equal (a, a)) (stage03 (E.reflexive "a")));
-        test "x = x for a class term" (is (Equal (t, t)) (all_elim t (generalisation "a" (stage03 (E.reflexive "a")))));
+        test "a theorem without class terms" (is (Equal (a, a)) (stage03 reflexive));
+        test "x = x for a class term" (is (Equal (t, t)) (all_elim t (generalisation "a" (stage03 reflexive))));
         test "an assumption with a class term" (let val th = all_elim t (assume (Forall ("x", In (x, t)))) in assumptions th = [Forall ("x", In (x, t))] andalso statement th = In (t, t) end);
         fails "a free variable of the term that a quantifier captures" (fn () => instance t ("x", Forall ("a", In (x, a))));
         fails "... that a class term captures" (fn () => instance t ("x", In (b, Class ("a", In (x, a)))));
         fails "generalisation over a free variable of a class term in an assumption" (fn () => generalisation "a" (assume (In (t, b))));
         fails "a variable of the translation" (fn () => assume (In (Variable "#1", t)));
         fails "a variable of the translation in a class term" (fn () => assume (In (a, Class ("#1", In (a, a)))));
+        test "the law of class terms, for a variable" (is (Iff (In (x, Class ("x", p)), And (Exists ("k", In (x, Variable "k")), p))) (class_term ("k", "x", p)));
+        test "... with the bound variable in the condition" (is (Iff (In (b, Class ("b", p)), And (Exists ("x", In (b, x)), p))) (class_term ("x", "b", p)));
+        test "double negation with a class term" (is (Implies (Not (Not (In (t, b))), In (t, b))) (double_negation (In (t, b))));
+        test "generalisation over a variable that is bound in the assumption" (is (Implies (In (t, b), Forall ("z", In (t, b)))) (discharge (In (t, b)) (generalisation "z" (assume (In (t, b))))));
+        fails "the law of class terms with the element as the bound variable" (fn () => class_term ("x", "x", p));
+        fails "a theorem of the stage before that has assumptions" (fn () => stage03 assumed);
+        fails "a variable of the translation in a discharged formula" (fn () => discharge (In (Variable "#", a)) (assume p));
+        fails "... as a bound variable" (fn () => generalisation "#" (assume p));
+        fails "... in the law of class terms" (fn () => class_term ("#", "x", p));
+        fails "... in a term" (fn () => instantiation (Variable "#1", "x", In (x, b)));
+        fails "... in a double negation" (fn () => double_negation (In (a, Variable "#2")));
+        fails "generalisation over a free variable of an assumption" (fn () => generalisation "x" (assume p));
+        fails "modus ponens with no implication" (fn () => use (assume p) (assume (In (t, a))));
         fails "another premise" (fn () => use (assume (In (t, a))) (assume (Implies (In (t, b), False))))
       end
   end
 end;
-structure TermsInStage03 = TermProofs (Stage03);
-structure TermsInStage02 = TermProofs (To02);
-val _ = TermsInStage03.rules "class terms, Stage03";
-val _ = TermsInStage02.rules "class terms, translation to Stage02";
+structure InStage04 = TermProofs (structure C = Stage04
+  structure E = EqualityRules (structure S = Stage03 val definitions = [])
+  val reflexive = E.reflexive "a"
+  val assumed = Stage03.assume (Language.In ("a", "a"))
+  fun translated _ = true);
+functor Translated (S : STAGE03) =
+struct
+  structure C = ClassTerms (structure S = S val definitions = [part_definition])
+  structure E = EqualityRules (structure S = S val definitions = [])
+  structure Proofs = TermProofs (structure C = C
+    val reflexive = E.reflexive "a"
+    val assumed = S.assume (Language.In ("a", "a"))
+    fun translated th = List.null (S.assumptions (C.result th)) andalso S.statement (C.result th) = Translation.translation (C.statement th))
+end;
+structure TermsInStage03 = Translated (Stage03);
+structure TermsInStage02 = Translated (To02);
+val _ = InStage04.rules "Stage04";
+val _ = TermsInStage03.Proofs.rules "Stage04, translation to Stage03";
+val _ = TermsInStage02.Proofs.rules "Stage04, translation to Stage02";
 (* down to the kernel of Stage00: only small proofs, since each stage makes them longer *)
 structure TermsInStage00 = ClassTerms (structure S = To00' val definitions = []);
 val _ =
   let
     open Terms TermsInStage00
     val (x, a) = (Variable "x", Variable "a")
-    val {condition, ...} = membership (a, "x", Not (In (x, x)))
-    val th = all_elim (Class ("z", In (Variable "z", a))) (assume (Forall ("x", In (a, x))))
-    val th = discharge (Forall ("x", In (a, x))) th
-    fun accepted name th = check ("class terms, the kernel of Stage00 accepts: " ^ name)
-      (Kernel.statement (ToStage00.result (result th)) = translation (statement th))
-  in accepted "an element of a class term" condition; accepted "a variable that becomes a class term" th end;
+    fun accepted name th = check ("Stage04, the kernel of Stage00 accepts: " ^ name)
+      (Kernel.statement (ToStage00.result (result th)) = Translation.translation (statement th))
+  in accepted "the law of class terms" (class_term ("k", "x", Not (In (x, x))));
+     accepted "a variable that becomes a class term" (instantiation (Class ("z", In (Variable "z", a)), "x", In (a, x))) end;
 val _ = finish ();
