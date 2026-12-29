@@ -155,7 +155,10 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
 2.10 Class terms {x | A}, constants and function symbols  [symbol]
      Adds:    terms that are not variables: the empty class, {a, b}, the union, f(x).
      Theorem: an atom with a term is replaced by "there is a class c with the elements of the term, and ... c ...".
+              Stage04/THEOREM.md, for class terms.
      Needs:   2.3, 2.5, 2.8, 2.9; for function symbols also "there is exactly one".
+     Note:    Stage04/to_stage03.ML is the translation as a program: class terms can be used in proofs now. Missing: the
+              coded theorem, the kernel, and names for terms (the empty class, {a, b}, f(x)).
      Helps:   ordinary mathematical notation.
 
 2.11 Schemes with formulas as parameters  [rule]
@@ -243,7 +246,8 @@ Then:
   2.4  renaming: a derived rule, no new kernel
   2.7  defined predicate symbols, first without parameters, then with them
   2.8  equality: a definition, no new kernel
-  2.9  law of Leibniz: Stage03. Next: 2.10
+  2.9  law of Leibniz: Stage03
+  2.10 class terms: the program and the proof on paper are in Stage04. Next: the coded theorem, then the kernel
 
 Not needed for this path, can be done at any time: 1.4, 1.6, 1.7, 2.6, 2.11, 2.12.
 
