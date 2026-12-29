@@ -9,7 +9,7 @@ signature SUMS =
 sig
   type theorem
   (* N t: the term t, not divided further; Inc e: e + 1 *)
-  datatype expression = N of Terms.term | Zero | Inc of expression | ++ of expression * expression | ** of expression * expression
+  datatype expression = N of Terms.term | Zero | One | Inc of expression | ++ of expression * expression | ** of expression * expression
   val term_of : expression -> Terms.term
   (* known: theorems (element t), for each N t *)
   val number_in : theorem list -> expression -> theorem                                   (* (element e) *)
@@ -129,19 +129,19 @@ struct
         single = fn i => ([[i]], follow [turned (times_one [atom i]), turned (p0 [product_term [i]])]),
         one = ([[]], turned (p0 [one']))} end
 
-  datatype expression = N of term | Zero | Inc of expression | ++ of expression * expression | ** of expression * expression
+  datatype expression = N of term | Zero | One | Inc of expression | ++ of expression * expression | ** of expression * expression
   fun term_of e = case e of
-      N t => t | Zero => zero | Inc e => after (term_of e)
+      N t => t | Zero => zero | One => one | Inc e => after (term_of e)
     | op ++ (e, e') => plus (term_of e, term_of e') | op ** (e, e') => times (term_of e, term_of e')
   (* e as such a pair (t, the theorem that it is a number) *)
   fun number_of known e = case e of
       N t => (case List.find (fn th => statement th = element t) known of
                 SOME th => (t, th) | NONE => raise Fail "sums: nothing is known about a part")
-    | Zero => zero' | Inc e => next (number_of known e)
+    | Zero => zero' | One => one' | Inc e => next (number_of known e)
     | op ++ (e, e') => sum (number_of known e, number_of known e') | op ** (e, e') => product (number_of known e, number_of known e')
   fun number_in known e = #2 (number_of known e)
   fun atoms_of e = case e of
-      N t => [t] | Zero => [] | Inc e => atoms_of e | op ++ (e, e') => atoms_of e @ atoms_of e' | op ** (e, e') => atoms_of e @ atoms_of e'
+      N t => [t] | Zero => [] | One => [] | Inc e => atoms_of e | op ++ (e, e') => atoms_of e @ atoms_of e' | op ** (e, e') => atoms_of e @ atoms_of e'
   fun equation known (e, e') =
     let
       val atoms = List.foldr (fn (t, ts) => if List.exists (fn s => s = t) ts then ts else t :: ts) [] (atoms_of e @ atoms_of e')
@@ -154,6 +154,7 @@ struct
       and simple e = case e of
           N t => single (place t)
         | Zero => ([], same zero)
+        | One => one
         | Inc e =>
             let val ((ms, th), (ns, th')) = (simple e, one)
                 val (ks, th'') = add (ms, ns)

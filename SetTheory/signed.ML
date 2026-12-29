@@ -441,7 +441,7 @@ struct
   val known6 = [at_a, at_b, at_c, at_d, at_e, at_g]
   val [x', y', z'] = [V (A, B), V (C, D), V (EE, G)]
   val nothing = V (Zero, Zero)
-  val single = V (N (#1 one'), Zero)
+  val single = V (One, Zero)
   val known = known6
   fun equal_law e goal = is goal (signed_equation known e)
   fun sign_law e goal = is goal (has_sign known e)
