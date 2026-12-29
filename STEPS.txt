@@ -221,15 +221,16 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
      Needs:   3.3, and a coded notion of "program".
 
 4.2  Verified proof checker
-     Theorem: if the checker accepts, there is a proof.
+     Theorem: if the checker accepts, there is a proof. For each theorem it accepts some proof.
      Needs:   4.1.
      Helps:   a large computation can replace a long proof.
      Note:    done: SetTheory/proof_lists.ML. A proof is a finite list, and what the rules prove is what occurs in such a
               list. SetTheory/programs.ML: programs coded as sets, and their results.
               SetTheory/checker.ML: for each list of rules, the checker as such a program, with the theorem.
               SetTheory/stage_checkers.ML: the theorem for the four stages: what the checker for the rules of the stage
-              accepts is provable in the stage. Not proved: that the checker accepts a proof of each theorem. The axioms of
-              set theory (SetTheory/axioms.ML) are among the rules.
+              accepts is provable in the stage. The axioms of set theory (SetTheory/axioms.ML) are among the rules.
+              The converse: SetTheory/complete.ML and stage_complete.ML. For each theorem of a stage there are steps that
+              the checker accepts, and the theorem is in the result. So the checker refuses no theorem.
 
 4.3  From "F is provable" to F  [axiom]
      This looks harmless but makes the theory stronger: by the theorem of Loeb, a consistent theory of this kind

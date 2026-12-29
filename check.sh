@@ -97,15 +97,14 @@ jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   axioms.ML proof_lists.ML programs.ML checker.ML complete.ML stage_checkers.ML stage_complete.ML stage_complete_test.ML stages_complete_test.ML &
 jobs="$jobs $!"
-set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
-  axioms.ML proof_lists.ML programs.ML checker.ML complete.ML stage_checkers.ML stage_complete.ML stage_complete_test.ML stage04_complete_test.ML &
-jobs="$jobs $!"
 # the tests above run at the same time; wait for each, and stop if one failed
 failed=0
 for job in $jobs; do wait "$job" || failed=1; done
-# this one needs much memory, so it runs alone
+# these need much memory, so each runs alone
 (set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   class_laws.ML atom_laws.ML translation.ML class_terms.ML nothing_new.ML nothing_new_test.ML) || failed=1
+(set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
+  axioms.ML proof_lists.ML programs.ML checker.ML complete.ML stage_checkers.ML stage_complete.ML stage_complete_test.ML stage04_complete_test.ML) || failed=1
 [ $failed = 0 ] || { echo KERNEL_TESTS_FAILED; exit 1; }
 [ "$1" = kernels ] && exit 0
 workshop() {       # COMMAND of Stage00/workshop, with its arguments
