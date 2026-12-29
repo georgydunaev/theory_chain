@@ -1,5 +1,6 @@
 #!/bin/sh
 # Check the whole chain. Usage: check.sh [kernels]    (kernels: only the tests of the kernels and SetTheory)
+# FRESH=1 check.sh: also the tests that already passed with the same files.
 # Stops at the first failure, with a status other than 0.
 set -e
 cd "$(dirname "$0")"
@@ -7,7 +8,10 @@ kernel_test() {    # FOLDER FILE...
   folder=$1; shift
   for last in "$@"; do :; done
   uses=$(for f in "$@"; do echo "val _ = PolyML.use \"$f\";"; done)
-  if out=$(cd "$folder" && echo "$uses" | poly -q --error-exit 2>&1); then echo "@@kernel tests of $folder, $last: $(echo "$out" | grep -c '^KERNEL_TEST_PASSED') files passed"
+  # a test that passed with the same files is not run again. FRESH=1 runs all
+  passed="$PWD/.cache/passed_$({ poly -v; cd "$folder"; sha256sum "$@"; } | sha256sum | cut -d' ' -f1)"
+  [ -z "$FRESH" ] && [ -f "$passed" ] && { echo "@@kernel tests of $folder, $last: not changed since they passed"; return; }
+  if out=$(cd "$folder" && echo "$uses" | poly -q --error-exit 2>&1); then echo "@@kernel tests of $folder, $last: $(echo "$out" | grep -c '^KERNEL_TEST_PASSED') files passed"; mkdir -p .cache; : > "$passed"
   else echo "@@kernel tests of $folder, $last: failed"; echo "$out" | grep -v '^ok ' | tail -n 30; exit 1; fi
 }
 jobs=
