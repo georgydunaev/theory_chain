@@ -214,13 +214,13 @@ struct
   (* what a proof needs to know about the class u: each set is the letter of a variable in it, or: only letters are in it. Both are
      proved for the class R.Letters *)
   val x = v "k.x"
-  fun is_letter y = Exists ("i", And (Set (v "i"), Equal (y, Letter (v "i"))))
+  fun is_letter y = Exists ("k.i", And (Set (v "k.i"), Equal (y, Letter (v "k.i"))))
   fun in_letters y = Q.replace [] (N.member (y, R.Letters)) (Iff (In (y, R.Letters), And (Set y, is_letter y)))
   val all_letters = Forall ("k.x", Implies (Set x, In (Letter x, u)))
   val only_letters = Forall ("k.x", Implies (In (x, u), is_letter x))
   fun sets_are_letters () =
     let val code = Letter x
-        val here = witness (x, "i", And (Set (v "i"), Equal (code, Letter (v "i")))) (by [assume (Set x), Q.reflexive code] (And (Set x, Equal (code, code))))
+        val here = witness (x, "k.i", And (Set (v "k.i"), Equal (code, Letter (v "k.i")))) (by [assume (Set x), Q.reflexive code] (And (Set x, Equal (code, code))))
     in generalisation "k.x" (discharge (Set x) (by [in_letters code, here, code_set 1 [x], assume (Set x)] (In (code, R.Letters)))) end
   fun letters_are_letters () = generalisation "k.x" (by [in_letters x] (Implies (In (x, R.Letters), is_letter x)))
 

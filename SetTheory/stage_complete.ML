@@ -102,9 +102,8 @@ struct
       fun step (c, (goal, {variables, ...})) = prove goal (fn known =>
         case special c of
           SOME proof => proof known (last goal)
-        | NONE => (case rules_for d c of
-              [(r, ts)] => by (ready table (at_clause variables ts) r @ known) (last goal)
-            | _ => raise Fail ("all_facts: clause " ^ Int.toString c ^ " of " ^ Int.toString n)))
+        | NONE => (case rules_for d c of [(r, ts)] => by (ready table (at_clause variables ts) r @ known) (last goal) | _ => raise Fail "no rule"))
+        handle Fail s => raise Fail ("all_facts: the clause " ^ Int.toString c ^ " for the fact " ^ Int.toString n ^ ": " ^ s)
       val th = #induction d property (List.map step (numbered (ListPair.zipEq (#goals d property, clauses))))
     in (n, fn ts => values th [tuple ts]) :: table end
   and numbered xs = ListPair.zip (List.tabulate (List.length xs, fn i => i), xs)
@@ -220,11 +219,30 @@ struct
             | 10 => by (premise (pl, q) :: values shorter_list [p, l] :: known) (In (l, ls4)) | _ => by known (In (t, ls4))
         in to_tuple body [t, x] (set_from ls4 t :: sets @ known) th end
     in over_tuples [l, x] theorems4 body (List.tabulate (List.length clauses4, step)) end
+  (* the axiom (all i p) -> q, if q is p[a/i]: i is a variable, since it is one in each clause of the definition of p[a/i] *)
+  fun variable_put () =
+    let
+      fun body ts = case ts of [_, i, _, _, _] => In (i, u) | _ => raise Fail "variable_put"
+      fun step n known =
+        let
+          val [(r, _)] = rules_for put n
+          val (_, parts) = fact_parts (change X (#result (List.nth (rules, r))))
+          fun at t = substitute_in_term (v "s", "t", t)    (* the rule has the name t for the term s of the definition *)
+        in to_tuple body (List.map (at o code) parts) (code_set 0 [] :: code_set 5 [] :: List.concat (List.map sets_in parts) @ known)
+             (by known (In (i, u))) end
+    in over_tuples (List.map v ["s", "i", "k", "x", "y"]) put body (List.tabulate (6, step)) end
+  fun put_axiom variables_of table known goal =
+    let
+      fun body ts = case ts of [_, i, _, _, _] => In (i, u) | _ => raise Fail "put_axiom"
+      val ts = [v "a", i, F, p, q]
+    in by (from_tuple body ts (code_set 0 [] :: values variables_of [tuple ts] :: known) :: ready table v 93 @ known) goal end
   (* the clause n of Stage04, whose rule is r, if it needs that l is a list *)
   fun with_list lists_of table r known goal =
     let
       fun body ts = case ts of [l, _] => In (l, ls4) | _ => raise Fail "with_list"
-    in by (from_tuple body [l, p] (values lists_of [Ordered (l, p)] :: known) :: ready table v r @ known) goal end
+      (* the premise: (l, p), or for the rule 99 (cons (p, l), q) *)
+      val ts = if r = 99 then [Cons (p, l), q] else [l, p]
+    in by (from_tuple body ts (code_set 6 [p, l] :: values lists_of [tuple ts] :: known) :: values shorter_list [p, l] :: ready table v r @ known) goal end
 
   val table = if stage < 4 then table else
     let
@@ -238,7 +256,8 @@ struct
       val table = each_facts table new_lists (19, ls4, false, fn (t, y) => In (Ordered (y, t), oc4), 87, "m")
       val lists_of = list_of_theorem ()
       fun special n = case n of
-          6 => SOME (class_law table 95) | 9 => SOME (with_list lists_of table 98) | 11 => SOME (with_list lists_of table 100) | _ => NONE
+          4 => SOME (put_axiom (variable_put ()) table) | 6 => SOME (class_law table 95) | 9 => SOME (with_list lists_of table 98) | 10 => SOME (with_list lists_of table 99)
+        | 11 => SOME (with_list lists_of table 100) | _ => NONE
     in all_facts table (20, theorems4, clauses4) special end
 
   (* z: if z is in the class of the theorems (l, x) of the stage, then the rules prove the fact (8, z), or in Stage04 (20, z) *)
