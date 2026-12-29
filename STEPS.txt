@@ -258,7 +258,8 @@ Then:
   3.1  pairs, relations, functions: SetTheory/relations.ML, in Stage04
   3.2  inductive definitions: SetTheory/inductive.ML
   3.3  natural numbers and recursion: SetTheory/numbers.ML and arithmetic.ML
-  Codes of formulas, written in Stage04: SetTheory/codes.ML. Next: provable formulas, and 1.1 again in Stage04
+  Codes of formulas, written in Stage04: SetTheory/codes.ML. Provable formulas and 1.1 again: SetTheory/provable.ML.
+  Next: 1.7 (truth tables) or formulas with quantifiers, both in Stage04
 
 Not needed for this path, can be done at any time: 1.4, 1.6, 1.7, 2.6, 2.11, 2.12.
 

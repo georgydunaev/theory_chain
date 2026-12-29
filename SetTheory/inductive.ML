@@ -10,12 +10,11 @@ struct
   fun names ({variables, side, premises, result} : clause) =
     variables @ Terms.variables side @ List.concat (List.map variables_of_term (result :: premises))
   fun body k clauses t = Forall (k, List.foldr Implies (In (t, Variable k)) (List.map (formula (Variable k)) clauses))
-  (* c is a class with these clauses: it is closed under them, and it is in every class that is closed under them *)
+  (* c is a class with these clauses: it is closed under them, and it is in every class that is closed under them. The two bound
+     variables have fixed names that are free nowhere. So a term may be put for a variable c, and the result has the same names *)
   fun hypotheses c clauses =
     let
-      val used = variables_of_term c @ List.concat (List.map names clauses)
-      val k = L.other_than used
-      val x = L.other_than (k :: used)
+      val (k, x) = ("class.k", "class.x")
       val least = Forall (x, Implies (In (Variable x, c), In (Variable x, Variable k)))
     in List.map (formula c) clauses @ [Forall (k, List.foldr Implies least (List.map (formula (Variable k)) clauses))] end
   (* the class of all sets that are in every class closed under the clauses *)
@@ -42,9 +41,10 @@ sig
        (side and (the premises are in the class and ((the result is a set) and (x = the result)))) *)
   val define : Clauses.clause list -> definition
   (* assumed c clauses: the same for a variable c, with Clauses.hypotheses c clauses as assumptions. So a proof about large
-     classes can use variables. defined clauses: the hypotheses, proved for the least class *)
+     classes can use variables. defined c clauses: the hypotheses, proved for c, the least class, perhaps with other names for
+     bound variables *)
   val assumed : Terms.term -> Clauses.clause list -> definition
-  val defined : Clauses.clause list -> S.theorem list
+  val defined : Terms.term -> Clauses.clause list -> S.theorem list
 end =
 struct
   structure Tools = Tools (structure Before = Before structure S = S val definitions = definitions)
@@ -146,7 +146,7 @@ struct
         in discharge h (given hyps (use (assume h) inside)) end
     in rules c clauses (List.take (all, n)) every_class end
 
-  fun defined clauses =
+  fun defined c clauses =
     let
       val {class, closed, ...} = define clauses
       val statements = hypotheses class clauses
@@ -162,5 +162,6 @@ struct
       val law = Q.replace [] (N.member (Variable x, class)) (Iff (inside, And (Set (Variable x), body k clauses (Variable x))))
       val th = all_elim (Variable k) (by [law, assume inside] (body k clauses (Variable x)))
       val th = generalisation x (discharge inside (by (th :: List.map assume premises) (In (Variable x, Variable k))))
-    in closed @ [generalisation k (given premises th)] end
+      val equal = Q.equal [] (class, c)
+    in ListPair.mapEq (fn (p, th) => Q.replace [equal] th p) (hypotheses c clauses, closed @ [generalisation k (given premises th)]) end
 end;
