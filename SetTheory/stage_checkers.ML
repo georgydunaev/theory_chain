@@ -174,14 +174,13 @@ struct
   in val Letters = Class ("x", Exists ("i", And (Set (Variable "i"), Equal (Variable "x", Letter (Variable "i"))))) end
 end;
 
-functor StageChecker (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
+functor StageSetting (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
                       val definitions : Kernel.theorem list
                       val stage : int) =                   (* 1, 2, 3 or 4 *)
 struct
   structure M = Natural (structure Before = Before structure S = S val definitions = definitions)
   open Terms S M.H.Tools.Rules M Names M.H CodeNames QuantifierNames SequentNames ReplacementNames LeibnizNames ExpressionNames AxiomNames ProgramNames ProofNames CheckerNames
   structure R = StageRules
-  structure Lists_ = ProofLists (structure Before = Before structure S = S val definitions = definitions)
   val facts = v "k.facts"
   val rules = List.nth (R.all_rules, stage - 1)
   val clauses = List.map rule_clause rules
@@ -204,7 +203,6 @@ struct
     [(old, formula_clauses u), (ex, expression_clauses u), (nx, absent_clauses (u, ex)), (sx, put_clauses (u, ex, nx)),
      (ls4, list_clauses f4), (oc4, occurs_clauses (f4, ls4)), (th4, clauses4)]
   val f4_law = assume (Forall ("k.x", Implies (Set (v "k.x"), Iff (In (v "k.x", f4), In (Ordered (F, v "k.x"), ex)))))
-  val all_letters = Forall ("k.x", Implies (Set (v "k.x"), In (Letter (v "k.x"), u)))
   val proved_number = if stage = 4 then R.proved4 else R.proved
   val lists = I.assumed ls (list_clauses f)
   val occurring = I.assumed oc (occurs_clauses (f, ls))
@@ -212,6 +210,116 @@ struct
   fun less (m, n) = is (Not (Equal (number m, number n))) (C.less (m, n))
   (* each set is in w *)
   val all_in_w = Forall ("k.x", Implies (Set (v "k.x"), In (v "k.x", w)))
+
+  (* what a proof needs to know about the class u: each set is the letter of a variable in it, or: only letters are in it. Both are
+     proved for the class R.Letters *)
+  val x = v "k.x"
+  fun is_letter y = Exists ("i", And (Set (v "i"), Equal (y, Letter (v "i"))))
+  fun in_letters y = Q.replace [] (N.member (y, R.Letters)) (Iff (In (y, R.Letters), And (Set y, is_letter y)))
+  val all_letters = Forall ("k.x", Implies (Set x, In (Letter x, u)))
+  val only_letters = Forall ("k.x", Implies (In (x, u), is_letter x))
+  fun sets_are_letters () =
+    let val code = Letter x
+        val here = witness (x, "i", And (Set (v "i"), Equal (code, Letter (v "i")))) (by [assume (Set x), Q.reflexive code] (And (Set x, Equal (code, code))))
+    in generalisation "k.x" (discharge (Set x) (by [in_letters code, here, code_set 1 [x], assume (Set x)] (In (code, R.Letters)))) end
+  fun letters_are_letters () = generalisation "k.x" (by [in_letters x] (Implies (In (x, R.Letters), is_letter x)))
+
+  (* ---- the facts and the rules ---- *)
+  val parts_of = List.take ([1, 2, 3, 4, 1, 2, 2, 2, 2, 1, 5, 4, 1, 2, 3, 5, 1, 2, 2, 2, 2], if stage = 4 then 21 else 9 + stage)
+  (* the number and the parts of a fact *)
+  fun fact_parts (C (n, a)) =
+        let fun all 1 a = [a] | all k (D (a, b)) = a :: all (k - 1) b | all _ _ = raise Fail "fact_parts"
+        in (n, all (List.nth (parts_of, n)) a) end
+    | fact_parts _ = raise Fail "fact_parts"
+  (* a pattern as the code of a formula or a list, with the names of codes.ML. value has the same term, with other bound names *)
+  fun code pattern =
+    case pattern of
+      X x => v x | C (0, _) => Bottom | C (1, a) => Letter (code a) | C (7, D (a, b)) => Abstract (code a, code b) | C (2, D (a, b)) => To (code a, code b) | C (3, D (a, b)) => Member (code a, code b)
+    | C (4, D (a, b)) => All (code a, code b) | C (5, _) => Nil | C (6, D (a, b)) => Cons (code a, code b) | _ => raise Fail "code"
+  (* laws for each code in a pattern: it is a set, and it is a formula, if its parts are *)
+  fun code_laws pattern =
+    case pattern of
+      X _ => []
+    | C (0, _) => [code_set 0 [], closed_by M.formulas 0 []]
+    | C (5, _) => [code_set 5 [], closed_by lists 0 []]
+    | C (1, a) => code_set 1 [code a] :: code_laws a
+    | C (n, D (a, b)) =>
+        let val ts = [code a, code b]
+        in code_set n ts :: code_laws a @ code_laws b @
+           (case n of 2 => [closed_by M.formulas 2 ts] | 3 => [closed_by M.formulas 1 ts] | 4 => [closed_by M.formulas 3 ts] | 6 => [closed_by lists 1 ts] | _ => []) end
+    | _ => raise Fail "code_laws"
+  (* the clauses of the definitions in quantifiers.ML and natural.ML for the rules, except those for each formula in a list *)
+  val by_clauses =
+    let
+      val [i, j, k, a, b, c, p', q'] = List.map v ["i", "j", "k", "a", "b", "c", "p'", "q'"]
+      val e = v "e" fun ax_ n ts = SOME (axioms, n, ts)
+      fun fo_ n ts = SOME (M.formulas, n, ts)
+      fun nf_ n ts = SOME (not_free, n, ts) fun ff_ n ts = SOME (free_for_class, n, ts) fun su_ n ts = SOME (substitution, n, ts)
+      fun ls_ n ts = SOME (lists, n, ts) fun oc_ n ts = SOME (occurring, n, ts) fun sq_ n ts = SOME (sequents, n, ts)
+      fun re_ n ts = SOME (relation, n, [l, a, b] @ ts) fun le_ n ts = SOME (exchanged, n, [i, j] @ ts)
+    in [fo_ 0 [], fo_ 1 [i, j], fo_ 2 [p, q], fo_ 3 [i, p],
+        nf_ 0 [i], nf_ 1 [i, j, k], nf_ 2 [i, p, q], nf_ 3 [i, p], nf_ 4 [i, j, p],
+        ff_ 0 [j, i], ff_ 1 [j, i, a, b], ff_ 2 [j, i, p, q], ff_ 3 [j, i, k, p], ff_ 4 [j, i, k, p],
+        su_ 0 [j, i], su_ 1 [j, i, i, i, j, j], su_ 1 [j, i, i, b, j, b], su_ 1 [j, i, a, i, a, j], su_ 1 [j, i, a, b, a, b],
+        su_ 2 [j, i, p, q, p', q'], su_ 3 [j, i, p], su_ 4 [j, i, k, p, p'],
+        ls_ 0 [], ls_ 1 [p, l], oc_ 0 [p, l], oc_ 1 [p, q, l], NONE, NONE, NONE, NONE,
+        sq_ 1 [l, p, q], sq_ 2 [l, p, q, r], sq_ 3 [l, p], sq_ 4 [l, i, j, p, q], sq_ 5 [l, i, p, q], sq_ 6 [l, p], sq_ 7 [l, p, q],
+        sq_ 8 [l, i, p], sq_ 9 [l, p, q], sq_ 10 [l, m, p],
+        sq_ 0 [l, p], ax_ 0 [a, b, c, k], ax_ 1 [a, i, k, p], ax_ 2 [a, b, c, i, k], ax_ 3 [e, i, k],
+        re_ 0 [p], re_ 1 [], re_ 2 [p, q, p', q'], re_ 3 [i, p, p'], sq_ 11 [l, a, b, p, p'],
+        le_ 0 [p], le_ 1 [c], le_ 2 [c], le_ 3 [], le_ 4 [p, q, p', q'], le_ 5 [c, p, p'], sq_ 12 [l, i, j, k, p, p']] @
+      let
+        val [t, a', b'] = List.map v ["t", "a'", "b'"]
+        val (i, j, k') = (Letter i, Letter j, Letter k)
+        val (c1, c2) = (Member (i, Abstract (i, p)), IsSet k' i)
+        fun old_ n ts = SOME (old_formulas, n, ts) fun ex_ n ts = SOME (expressions, n, ts) fun nx_ n ts = SOME (absent, n, i :: ts)
+        fun sx_ n ts = SOME (put, n, [t, i] @ ts) fun ls_ n ts = SOME (lists4, n, ts) fun oc_ n ts = SOME (occurring4, n, ts)
+        fun th_ n ts = SOME (theorems4, n, l :: ts)
+      in [old_ 0 [], old_ 1 [i, j], old_ 2 [p, q], old_ 3 [i, p],
+          ex_ 0 [], ex_ 1 [a, b], ex_ 2 [p, q], ex_ 3 [i, p], ex_ 4 [i], ex_ 5 [i, p],
+          nx_ 0 [], nx_ 1 [a, b], nx_ 2 [p, q], nx_ 3 [p], nx_ 4 [j, p], nx_ 5 [j], nx_ 6 [p], nx_ 7 [j, p],
+          sx_ 0 [k, p], sx_ 1 [], sx_ 2 [a, b, a', b'], sx_ 3 [p, q, p', q'], sx_ 4 [j, p, p'], sx_ 5 [j, p, p'],
+          ls_ 0 [], ls_ 1 [p, l], oc_ 0 [p, l], oc_ 1 [p, q, l], NONE, NONE, NONE, NONE,
+          th_ 0 [p], th_ 1 [p, q], th_ 2 [p, q, r], th_ 3 [p], th_ 4 [a, i, p, q], th_ 5 [i, p, q], th_ 6 [i, k', p, c1, c2, Conj (c2, p)],
+          th_ 7 [p], th_ 8 [p, q], th_ 9 [i, p], th_ 10 [p, q], th_ 11 [m, p]] end end
+
+  (* th without the variables for the definitions of the stage: the definitions are put in, with all sets as variables of formulas.
+     law_of_letters: what th assumes about u, letters: its proof for R.Letters *)
+  fun with_definitions (law_of_letters, letters) th =
+    let
+      fun put_classes th = List.foldl (fn (m, th) => with_class m th) th o List.map M.meaning
+      (* the classes of Stage04, first those whose definitions use the others *)
+      val th = if stage < 4 then th else
+        let
+          val base4 = (u, f4, nx, sx, old, ls4, oc4, sq)
+          val th = put_classes th [("th4", Stage04Proofs base4, clauses4), ("oc4", Occurs (f4, ls4), occurs_clauses (f4, ls4)),
+            ("ls4", Lists f4, list_clauses f4)]
+          val class = FormulasIn ex
+          val in_class = In (Ordered (F, x), ex)
+          val member = Q.replace [] (N.member (x, class)) (Iff (In (x, class), And (Set x, And (Set x, in_class))))
+          val law = generalisation "k.x" (discharge (Set x) (by [member, assume (Set x)] (Iff (In (x, class), in_class))))
+          val th = M.without [law] (values (generalisation "f4" (discharge (statement f4_law) th)) [class])
+        in put_classes th [("old", QFormulas u, formula_clauses u), ("sx", PutFor (u, ex, nx), put_clauses (u, ex, nx)),
+             ("nx", AbsentFor (u, ex), absent_clauses (u, ex)), ("ex", Expressions u, expression_clauses u)] end
+      (* and the variables of Stage04 *)
+      val th = if stage < 4 then th else M.without [letters ()] (values (generalisation "u" (discharge law_of_letters th)) [R.Letters])
+      val th = with_class (M.meaning ("sq", proof_class, proof_clauses)) th
+      val th = with_class (M.meaning ("re", Replaced (w, f, nf) (ls, oc), replaced_clauses (w, f, nf) (ls, oc))) th
+      val th = with_class (M.meaning ("le", Exchanged (w, f), exchanged_clauses (w, f))) th
+      val th = with_class (M.meaning ("s", SetAxiomsFor (w, f, nf), set_axiom_clauses (w, f, nf))) th
+      val th = for_basic_classes (discharge all_in_w th)
+      val th = values (generalisation "w" th) [AllSets]
+      val in_all = generalisation "k.x" (discharge (Set x) (by [N.member (x, AllSets), assume (Set x)] (In (x, AllSets))))
+    in use (is (case statement th of Implies (h, _) => h | _ => raise Fail "with_definitions") in_all) th end
+end;
+
+functor StageChecker (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
+                      val definitions : Kernel.theorem list
+                      val stage : int) =                   (* 1, 2, 3 or 4 *)
+struct
+  structure Setting = StageSetting (structure Before = Before structure S = S val definitions = definitions val stage = stage)
+  open Terms S Setting.M.H.Tools.Rules Setting.M Names Setting.M.H CodeNames QuantifierNames SequentNames ReplacementNames LeibnizNames ExpressionNames AxiomNames ProgramNames ProofNames CheckerNames Setting
+  structure Lists_ = ProofLists (structure Before = Before structure S = S val definitions = definitions)
 
   (* ---- what occurs in the empty list and in cons (p, l) ---- *)
   val x = v "k.x"
@@ -275,7 +383,6 @@ struct
     | (19, [l, m]) => all_of [In (l, ls4), In (m, ls4), contained (f4, oc4) (l, m)]
     | (20, [l, p]) => all_of [In (l, ls4), In (Ordered (l, p), th4)]
     | _ => raise Fail "meaning_of"
-  val parts_of = List.take ([1, 2, 3, 4, 1, 2, 2, 2, 2, 1, 5, 4, 1, 2, 3, 5, 1, 2, 2, 2, 2], if stage = 4 then 21 else 9 + stage)
   fun numbered xs = ListPair.zip (List.tabulate (List.length xs, fn i => i), xs)
   (* z: for each number n, if z is n with some sets, then what this fact means holds for them *)
   fun means n k z =
@@ -283,28 +390,6 @@ struct
         val vs = List.map v ks
     in every ks (chain (List.map Set vs @ [Equal (z, Ordered (number n, tuple vs))]) (meaning_of n vs)) end
   fun property z = all_of (List.map (fn (n, k) => means n k z) (numbered parts_of))
-  (* the number and the parts of a fact *)
-  fun fact_parts (C (n, a)) =
-        let fun all 1 a = [a] | all k (D (a, b)) = a :: all (k - 1) b | all _ _ = raise Fail "fact_parts"
-        in (n, all (List.nth (parts_of, n)) a) end
-    | fact_parts _ = raise Fail "fact_parts"
-  (* a pattern as the code of a formula or a list, with the names of codes.ML. value has the same term, with other bound names *)
-  fun code pattern =
-    case pattern of
-      X x => v x | C (0, _) => Bottom | C (1, a) => Letter (code a) | C (7, D (a, b)) => Abstract (code a, code b) | C (2, D (a, b)) => To (code a, code b) | C (3, D (a, b)) => Member (code a, code b)
-    | C (4, D (a, b)) => All (code a, code b) | C (5, _) => Nil | C (6, D (a, b)) => Cons (code a, code b) | _ => raise Fail "code"
-  (* laws for each code in a pattern: it is a set, and it is a formula, if its parts are *)
-  fun code_laws pattern =
-    case pattern of
-      X _ => []
-    | C (0, _) => [code_set 0 [], closed_by M.formulas 0 []]
-    | C (5, _) => [code_set 5 [], closed_by lists 0 []]
-    | C (1, a) => code_set 1 [code a] :: code_laws a
-    | C (n, D (a, b)) =>
-        let val ts = [code a, code b]
-        in code_set n ts :: code_laws a @ code_laws b @
-           (case n of 2 => [closed_by M.formulas 2 ts] | 3 => [closed_by M.formulas 1 ts] | 4 => [closed_by M.formulas 3 ts] | 6 => [closed_by lists 1 ts] | _ => []) end
-    | _ => raise Fail "code_laws"
   (* the value of a pattern is a set, if the variables are sets *)
   fun value_set known pattern =
     case pattern of
@@ -344,39 +429,6 @@ struct
     in by (List.map one (numbered parts_of)) (property z) end
 
   (* ---- each rule gives facts that hold ---- *)
-  (* the clauses of the definitions in quantifiers.ML and natural.ML for the rules, except those of the facts 6 and 7 *)
-  val by_clauses =
-    let
-      val [i, j, k, a, b, c, p', q'] = List.map v ["i", "j", "k", "a", "b", "c", "p'", "q'"]
-      val e = v "e" fun ax_ n ts = SOME (axioms, n, ts)
-      fun nf_ n ts = SOME (not_free, n, ts) fun ff_ n ts = SOME (free_for_class, n, ts) fun su_ n ts = SOME (substitution, n, ts)
-      fun ls_ n ts = SOME (lists, n, ts) fun oc_ n ts = SOME (occurring, n, ts) fun sq_ n ts = SOME (sequents, n, ts)
-      fun re_ n ts = SOME (relation, n, [l, a, b] @ ts) fun le_ n ts = SOME (exchanged, n, [i, j] @ ts)
-    in [NONE, NONE, NONE, NONE,
-        nf_ 0 [i], nf_ 1 [i, j, k], nf_ 2 [i, p, q], nf_ 3 [i, p], nf_ 4 [i, j, p],
-        ff_ 0 [j, i], ff_ 1 [j, i, a, b], ff_ 2 [j, i, p, q], ff_ 3 [j, i, k, p], ff_ 4 [j, i, k, p],
-        su_ 0 [j, i], su_ 1 [j, i, i, i, j, j], su_ 1 [j, i, i, b, j, b], su_ 1 [j, i, a, i, a, j], su_ 1 [j, i, a, b, a, b],
-        su_ 2 [j, i, p, q, p', q'], su_ 3 [j, i, p], su_ 4 [j, i, k, p, p'],
-        ls_ 0 [], ls_ 1 [p, l], oc_ 0 [p, l], oc_ 1 [p, q, l], NONE, NONE, NONE, NONE,
-        sq_ 1 [l, p, q], sq_ 2 [l, p, q, r], sq_ 3 [l, p], sq_ 4 [l, i, j, p, q], sq_ 5 [l, i, p, q], sq_ 6 [l, p], sq_ 7 [l, p, q],
-        sq_ 8 [l, i, p], sq_ 9 [l, p, q], sq_ 10 [l, m, p],
-        sq_ 0 [l, p], ax_ 0 [a, b, c, k], ax_ 1 [a, i, k, p], ax_ 2 [a, b, c, i, k], ax_ 3 [e, i, k],
-        re_ 0 [p], re_ 1 [], re_ 2 [p, q, p', q'], re_ 3 [i, p, p'], sq_ 11 [l, a, b, p, p'],
-        le_ 0 [p], le_ 1 [c], le_ 2 [c], le_ 3 [], le_ 4 [p, q, p', q'], le_ 5 [c, p, p'], sq_ 12 [l, i, j, k, p, p']] @
-      let
-        val [t, a', b'] = List.map v ["t", "a'", "b'"]
-        val (i, j, k') = (Letter i, Letter j, Letter k)
-        val (c1, c2) = (Member (i, Abstract (i, p)), IsSet k' i)
-        fun old_ n ts = SOME (old_formulas, n, ts) fun ex_ n ts = SOME (expressions, n, ts) fun nx_ n ts = SOME (absent, n, i :: ts)
-        fun sx_ n ts = SOME (put, n, [t, i] @ ts) fun ls_ n ts = SOME (lists4, n, ts) fun oc_ n ts = SOME (occurring4, n, ts)
-        fun th_ n ts = SOME (theorems4, n, l :: ts)
-      in [old_ 0 [], old_ 1 [i, j], old_ 2 [p, q], old_ 3 [i, p],
-          ex_ 0 [], ex_ 1 [a, b], ex_ 2 [p, q], ex_ 3 [i, p], ex_ 4 [i], ex_ 5 [i, p],
-          nx_ 0 [], nx_ 1 [a, b], nx_ 2 [p, q], nx_ 3 [p], nx_ 4 [j, p], nx_ 5 [j], nx_ 6 [p], nx_ 7 [j, p],
-          sx_ 0 [k, p], sx_ 1 [], sx_ 2 [a, b, a', b'], sx_ 3 [p, q, p', q'], sx_ 4 [j, p, p'], sx_ 5 [j, p, p'],
-          ls_ 0 [], ls_ 1 [p, l], oc_ 0 [p, l], oc_ 1 [p, q, l], NONE, NONE, NONE, NONE,
-          th_ 0 [p], th_ 1 [p, q], th_ 2 [p, q, r], th_ 3 [p], th_ 4 [a, i, p, q], th_ 5 [i, p, q], th_ 6 [i, k', p, c1, c2, Conj (c2, p)],
-          th_ 7 [p], th_ 8 [p, q], th_ 9 [i, p], th_ 10 [p, q], th_ 11 [m, p]] end end
   fun rule_holds (n, {variables, different, premises, result} : rule) = fn known =>
     let
       val known = known @ List.map (fn x => by known (Set (v x))) variables
@@ -440,37 +492,7 @@ struct
       val th = by (values means_it [l, x] :: Q.reflexive fact :: known) (meaning_of proved_number [l, x])
       val th = close ["k.l", "k.x"] (given hyps (by [th] (In (Ordered (l, x), if stage = 4 then th4 else sq))))
       val th = with_class (M.meaning ("k.facts", Clauses.Least clauses, clauses)) th
-      fun put_classes th = List.foldl (fn (m, th) => with_class m th) th o List.map M.meaning
-      (* the classes of Stage04, first those whose definitions use the others *)
-      val th = if stage < 4 then th else
-        let
-          val base4 = (u, f4, nx, sx, old, ls4, oc4, sq)
-          val th = put_classes th [("th4", Stage04Proofs base4, clauses4), ("oc4", Occurs (f4, ls4), occurs_clauses (f4, ls4)),
-            ("ls4", Lists f4, list_clauses f4)]
-          val class = FormulasIn ex
-          val in_class = In (Ordered (F, x), ex)
-          val member = Q.replace [] (N.member (x, class)) (Iff (In (x, class), And (Set x, And (Set x, in_class))))
-          val law = generalisation "k.x" (discharge (Set x) (by [member, assume (Set x)] (Iff (In (x, class), in_class))))
-          val th = M.without [law] (values (generalisation "f4" (discharge (statement f4_law) th)) [class])
-        in put_classes th [("old", QFormulas u, formula_clauses u), ("sx", PutFor (u, ex, nx), put_clauses (u, ex, nx)),
-             ("nx", AbsentFor (u, ex), absent_clauses (u, ex)), ("ex", Expressions u, expression_clauses u)] end
-      (* and the variables of Stage04 *)
-      val th = if stage < 4 then th else
-        let
-          val code = Letter x
-          fun is_letter y = Exists ("i", And (Set (v "i"), Equal (y, Letter (v "i"))))
-          val member = Q.replace [] (N.member (code, R.Letters)) (Iff (In (code, R.Letters), And (Set code, is_letter code)))
-          val here = witness (x, "i", And (Set (v "i"), Equal (code, Letter (v "i")))) (by [assume (Set x), Q.reflexive code] (And (Set x, Equal (code, code))))
-          val letters = generalisation "k.x" (discharge (Set x) (by [member, here, code_set 1 [x], assume (Set x)] (In (code, R.Letters))))
-        in M.without [letters] (values (generalisation "u" (discharge all_letters th)) [R.Letters]) end
-      val th = with_class (M.meaning ("sq", proof_class, proof_clauses)) th
-      val th = with_class (M.meaning ("re", Replaced (w, f, nf) (ls, oc), replaced_clauses (w, f, nf) (ls, oc))) th
-      val th = with_class (M.meaning ("le", Exchanged (w, f), exchanged_clauses (w, f))) th
-      val th = with_class (M.meaning ("s", SetAxiomsFor (w, f, nf), set_axiom_clauses (w, f, nf))) th
-      val th = for_basic_classes (discharge all_in_w th)
-      val th = values (generalisation "w" th) [AllSets]
-      val in_all = generalisation "k.x" (discharge (Set x) (by [N.member (x, AllSets), assume (Set x)] (In (x, AllSets))))
-    in use (is (case statement th of Implies (h, _) => h | _ => raise Fail "rules_are_correct") in_all) th end
+    in with_definitions (all_letters, sets_are_letters) th end
 
   (* k.s, k.y, k.l, k.x: sets; if the checker for these rules gives the list k.y for the steps k.s, and this fact occurs in
      it, then x is provable from l in the stage. law is what Checker.checker_law says about these rules *)
