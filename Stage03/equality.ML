@@ -47,6 +47,15 @@ struct
           val p = In (k, x)
           val itself = discharge p (assume p)
       in use (generalisation k (R.iff_intro itself itself)) back end
+    (* from (all k ((k in x) iff (k in y))): (x = y), for any k other than x and y *)
+    fun from_elements e =
+      case statement e of
+        Forall (n, Implies (Implies (Implies (In (_, x), In (_, y)), _), _)) =>
+          let val (k, _, back) = unfold (x, y)
+              val elements = Forall (n, Iff (In (n, x), In (n, y)))
+              val _ = if n = x orelse n = y orelse statement e <> elements then raise Fail "from_elements: a premise of another form" else ()
+          in use e (discharge elements (use (generalisation k (R.all_elim k (assume elements))) back)) end
+      | _ => raise Fail "from_elements: a premise of another form"
     (* from (x = y): (y = x) *)
     fun symmetric e =
       let

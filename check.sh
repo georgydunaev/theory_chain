@@ -18,6 +18,10 @@ kernel_test Stage02 ../Stage00/kernel.ML ../Stage01/kernel.ML ../Stage01/to_stag
 kernel_test Stage03 ../Stage00/kernel.ML ../Stage01/kernel.ML ../Stage01/to_stage00.ML ../Stage01/kernel_test.ML \
   ../Stage01/derived.ML ../Stage02/kernel.ML ../Stage02/to_stage01.ML ../Stage01/derived_test.ML ../Stage02/kernel_test.ML \
   kernel.ML to_stage02.ML equality.ML kernel_test.ML
+kernel_test Stage04 ../Stage00/kernel.ML ../Stage01/kernel.ML ../Stage01/to_stage00.ML ../Stage01/kernel_test.ML \
+  ../Stage01/derived.ML ../Stage02/kernel.ML ../Stage02/to_stage01.ML ../Stage01/derived_test.ML ../Stage02/kernel_test.ML \
+  ../Stage03/kernel.ML ../Stage03/to_stage02.ML ../Stage03/equality.ML ../Stage03/kernel_test.ML \
+  language.ML to_stage03.ML class_terms_test.ML     # Stage04 has no kernel yet: only the program
 [ "$1" = kernels ] && exit 0
 workshop() {       # COMMAND of Stage00/workshop, with its arguments
   echo "@@$*"
