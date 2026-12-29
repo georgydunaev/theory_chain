@@ -1,5 +1,5 @@
 (* theory_chain/SetTheory/relations.ML: ordered pairs, relations and functions, proved in Stage04. Load after
-   ../Stage04/named_terms.ML and ../Stage04/tautology.ML. Untrusted: each step is made by S.
+   tools.ML. Untrusted: each step is made by S.
 
    A relation is a class of ordered pairs. (s, t) says something about s and t only if both are sets; so the definitions
    below speak about sets. *)
@@ -12,25 +12,25 @@ struct
       | new_variables n ts = let val x = Variable (new ts) in x :: new_variables (n - 1) (x :: ts) end
     fun name (Variable x) = x | name _ = raise Fail "name"
     fun every xs p = List.foldr (fn (x, p) => Forall (name x, p)) p xs
-    fun some xs p = List.foldr (fn (x, p) => Exists (name x, p)) p xs
+    fun several xs p = List.foldr (fn (x, p) => Exists (name x, p)) p xs
     fun with2 ts f = case new_variables 2 ts of [x, y] => f (x, y) | _ => raise Fail "with2"
     fun with3 ts f = case new_variables 3 ts of [x, y, z] => f (x, y, z) | _ => raise Fail "with3"
   in
     (* z is (x, y) for sets x and y with p *)
     fun is_pair z (x, y) p = And (Set x, And (Set y, And (Equal (z, Ordered (x, y)), p)))
     (* {(x, y) | p (x, y)} for sets x and y. ts: the terms in p *)
-    fun Pairs ts p = with3 ts (fn (x, y, z) => Class (name z, some [x, y] (is_pair z (x, y) (p (x, y)))))
-    fun Relation f = with3 [f] (fn (x, y, z) => every [z] (Implies (In (z, f), some [x, y] (is_pair z (x, y) (Not False)))))
+    fun Pairs ts p = with3 ts (fn (x, y, z) => Class (name z, several [x, y] (is_pair z (x, y) (p (x, y)))))
+    fun Relation f = with3 [f] (fn (x, y, z) => every [z] (Implies (In (z, f), several [x, y] (is_pair z (x, y) (Not False)))))
     (* for each set x there is at most one set y with ((x, y) in f) *)
     fun Function f = with3 [f] (fn (x, y, z) => every [x, y, z] (Implies (Set x, Implies (Set y, Implies (Set z,
       Implies (In (Ordered (x, y), f), Implies (In (Ordered (x, z), f), Equal (y, z))))))))
-    fun Domain f = with2 [f] (fn (x, y) => Class (name x, some [y] (And (Set y, In (Ordered (x, y), f)))))
-    fun Range f = with2 [f] (fn (x, y) => Class (name y, some [x] (And (Set x, In (Ordered (x, y), f)))))
+    fun Domain f = with2 [f] (fn (x, y) => Class (name x, several [y] (And (Set y, In (Ordered (x, y), f)))))
+    fun Range f = with2 [f] (fn (x, y) => Class (name y, several [x] (And (Set x, In (Ordered (x, y), f)))))
     fun Inverse f = Pairs [f] (fn (x, y) => In (Ordered (y, x), f))
     fun Product (a, b) = Pairs [a, b] (fn (x, y) => And (In (x, a), In (y, b)))
     (* x to g(f(x)) *)
     fun Composition (g, f) = Pairs [g, f] (fn (x, z) =>
-      let val y = Variable (new [g, f, x, z]) in some [y] (And (Set y, And (In (Ordered (x, y), f), In (Ordered (y, z), g)))) end)
+      let val y = Variable (new [g, f, x, z]) in several [y] (And (Set y, And (In (Ordered (x, y), f), In (Ordered (y, z), g)))) end)
   end
 end;
 
@@ -39,29 +39,12 @@ end;
 functor Relations (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
                    val definitions : Kernel.theorem list) =
 struct
-  structure Q = TermEquality (structure Before = Before structure S = S val definitions = definitions)
-  structure N = NamedTerms (structure Before = Before structure S = S val definitions = definitions)
+  structure Tools = Tools (structure Before = Before structure S = S val definitions = definitions)
+  structure Q = Tools.Q
+  structure N = Tools.N
   local
-    structure Rules = TermRules (S)
-    structure T = Tautologies (S)
-    open Terms S Rules Names RelationNames
-    fun use a f = modus_ponens a f
-    val by = T.by
-    fun close xs th = List.foldr (fn (x, th) => generalisation x th) th xs
-    fun given ps th = List.foldr (fn (p, th) => discharge p th) th ps
-    fun chain ps q = List.foldr Implies q ps
+    open Terms S Tools.Rules Names RelationNames Tools
     val v = Variable
-    (* terms for the variables of a closed theorem; the names of bound variables as in the formula given *)
-    fun at ts th p = Q.replace [] (List.foldl (fn (t, th) => Q.put t th) th ts) p
-    (* from (exists y p) and a proof of r from p, with x for y: r. x is new *)
-    fun take x c proof =
-      case statement c of
-        Implies (Forall (y, Implies (p, False)), False) =>
-          let val q = substitute (v x, y, p)
-          in exists_elim (Q.replace [] c (Exists (x, q))) (proof (assume q)) end
-      | _ => raise Fail "take"
-    (* from p[t/x], perhaps with other names for bound variables: (exists x p) *)
-    fun witness (t, x, p) th = exists_intro (t, x, p) (Q.replace [] th (substitute (t, x, p)))
     val [a, b, c, d, f, g, x, y, z] = List.map v ["a", "b", "c", "d", "f", "g", "x", "y", "z"]
     val [u, w] = List.map v ["u", "w"]
     fun set t = assume (Set t)

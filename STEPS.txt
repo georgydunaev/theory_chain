@@ -187,10 +187,14 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
      Adds:    "the least class closed under these clauses", with its induction principle.
      Needs:   comprehension with quantifiers over classes, which Stage00 has.
      Helps:   codes of formulas and proofs, natural numbers. All our theorems about formal systems use it.
+     Note:    done: SetTheory/inductive.ML. From a list of clauses it proves that the least class is closed under them, the
+              induction principle, and that each element comes from one of the clauses.
 
 3.3  Natural numbers and recursion
      Needs:   3.1, 3.2. That the numbers form a set needs the axiom of infinity.
      Helps:   lengths of proofs, programs, arithmetic.
+     Note:    done for numbers as a class: SetTheory/numbers.ML. The number after n is {n}, because the usual "n and all its
+              elements" needs the axiom of union (3.4). Arithmetic is not there yet.
 
 3.4  More axioms: union, power set, infinity, replacement, choice, Tarski  [axiom]
      The earlier stages do not justify them. Sometimes a weaker statement can be proved: "if the old theory has no
@@ -251,7 +255,9 @@ Then:
   2.8  equality: a definition, no new kernel
   2.9  law of Leibniz: Stage03
   2.10 class terms: Stage04
-  3.1  pairs, relations, functions: SetTheory/relations.ML, in Stage04. Next: 3.2
+  3.1  pairs, relations, functions: SetTheory/relations.ML, in Stage04
+  3.2  inductive definitions: SetTheory/inductive.ML
+  3.3  natural numbers and recursion: SetTheory/numbers.ML. Next: arithmetic, or codes of formulas written in Stage04
 
 Not needed for this path, can be done at any time: 1.4, 1.6, 1.7, 2.6, 2.11, 2.12.
 
