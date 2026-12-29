@@ -1,5 +1,6 @@
-(* theory_chain/SetTheory/stage_complete_test.ML: for each theorem of each stage, the checker for the rules of this stage accepts
-   a proof. Load after stage_complete.ML and ../Stage01/kernel_test.ML (check, finish). *)
+(* theory_chain/SetTheory/stage_complete_test.ML: for each theorem of a stage, the checker for the rules of this stage accepts a
+   proof. Load after stage_complete.ML and ../Stage01/kernel_test.ML (check). The stages are in stages_complete_test.ML and
+   stage04_complete_test.ML, which can run at the same time. *)
 structure CC = CompleteChecker (structure Before = Stage03 structure S = Stage04 val definitions = []);
 functor CompleteStage (val stage : int val Provable : Terms.term) =
 struct
@@ -17,8 +18,3 @@ struct
       (Exists ("m.y", Exists ("m.s", And (Set y, And (Set s, And (In (Triple (coded (checker rules), s, y), Results), In (Ordered (fact, y), Listed)))))))
   end
 end;
-structure One = CompleteStage (val stage = 1 val Provable = SequentNames.Stage01Theorems Names.AllSets (AxiomNames.SetAxioms Names.AllSets));
-structure Two = CompleteStage (val stage = 2 val Provable = ReplacementNames.Stage02Theorems Names.AllSets (AxiomNames.SetAxioms Names.AllSets));
-structure Three = CompleteStage (val stage = 3 val Provable = LeibnizNames.Stage03Theorems Names.AllSets (AxiomNames.SetAxioms Names.AllSets));
-structure Four = CompleteStage (val stage = 4 val Provable = ExpressionNames.Stage04Theorems (StageRules.Letters, Names.AllSets) (AxiomNames.SetAxioms Names.AllSets));
-val () = finish ();
