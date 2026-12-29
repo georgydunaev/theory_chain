@@ -34,12 +34,10 @@ struct
   end
 end;
 
+(* fractions_ordered: the theorems order_of_fractions ByValue. reals: every real_names p, for each p of real_laws. The laws for the
+   variables p and q are used in real_numbers.ML *)
 functor FractionLaws (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
-                      val definitions : Kernel.theorem list) :
-sig
-  val fractions_ordered : S.theorem list                   (* order_of_fractions ByValue *)
-  val reals : S.theorem list                               (* every real_names p for each p of real_laws *)
-end =
+                      val definitions : Kernel.theorem list) =
 struct
   structure X = Relations (structure Before = Before structure S = S val definitions = definitions)
   structure A = Arithmetic (structure Before = Before structure S = S val definitions = definitions)
