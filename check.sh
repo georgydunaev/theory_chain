@@ -45,6 +45,10 @@ set_theory numbers.ML numbers_test.ML arithmetic.ML arithmetic_test.ML &
 jobs="$jobs $!"
 set_theory numbers.ML arithmetic.ML order.ML order_test.ML &
 jobs="$jobs $!"
+set_theory cuts.ML cuts_test.ML &
+jobs="$jobs $!"
+set_theory numbers.ML arithmetic.ML order.ML cuts.ML fractions.ML fractions_test.ML &
+jobs="$jobs $!"
 set_theory numbers.ML codes.ML codes_test.ML hilbert.ML provable.ML provable_test.ML &
 jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML quantifiers_test.ML &

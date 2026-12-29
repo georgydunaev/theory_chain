@@ -55,6 +55,10 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   `SetTheory/arithmetic.ML`: addition and multiplication: commutative, associative, distributive. `SetTheory/arithmetic_test.ML`:
   the statements, and 2 * 3 = 6.
   `SetTheory/order.ML`: cancellation and the order of the numbers. `SetTheory/order_test.ML`: its statements.
+  `SetTheory/cuts.ML`: cuts of any ordered class (classes that are closed downwards), and least upper bounds of families of cuts.
+  `SetTheory/fractions.ML`: fractions, their order, and the real numbers that are not negative, as cuts of fractions: two of them
+  can be compared, and each family of them with an upper bound has a least one. `SetTheory/cuts_test.ML`,
+  `SetTheory/fractions_test.ML`: the statements.
   `SetTheory/codes.ML`: codes of formulas; each code can be read in only one way. `SetTheory/codes_test.ML`: the statements.
   `SetTheory/provable.ML`: provable formulas and the deduction theorem for propositional logic, now also proved in Stage04.
   `SetTheory/provable_test.ML`: the statements, and an example.
