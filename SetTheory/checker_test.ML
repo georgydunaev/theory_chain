@@ -10,16 +10,13 @@ val _ =
     val rules : rule list = [{variables = [], different = [], premises = [], result = C (0, K No_parts)},
       {variables = ["p", "q"], different = [], premises = [X "p", X "q"], result = C (2, D (X "p", X "q"))}]
     val bottom = Pair_tree (Number 0, Nothing)
-    fun step (n, values) = Pair_tree (Number n, values)
-    fun list ts = List.foldr cons_tree nil_tree ts
-    fun answer steps = checker_result rules (list steps)
-    (* the last step first *)
-    val first = step (0, Nothing)
-    val good = [step (1, Pair_tree (bottom, bottom)), first]
-    val alone = [step (1, Pair_tree (bottom, bottom))]
     val both = Pair_tree (Number 2, Pair_tree (bottom, bottom))
+    (* the last step first *)
+    val good = steps_tree rules [(1, [bottom, bottom]), (0, [])]
+    val alone = steps_tree rules [(1, [bottom, bottom])]
     fun answers name steps result =
-      let val (_, th) = answer steps in test name th (In (Triple (coded (checker rules), tree_term (list steps), tree_term (list result)), Results)) end
+      let val (_, th) = checker_result rules steps
+      in test name th (In (Triple (coded (checker rules), tree_term steps, tree_term (list_tree result)), Results)) end
     val (s, y, x) = (v "m.s", v "m.y", v "m.x")
   in
     test "what occurs in its result follows from the rules" (checker_law rules)

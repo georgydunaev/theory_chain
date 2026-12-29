@@ -104,7 +104,7 @@ struct
       fun joined z =
         let fun both n = And (In (n, d), And (inside (z, n), inside (m, n)))
         in Forall ("pf.m", Implies (In (m, d), Exists ("pf.n", both n))) end
-      val join =
+      fun join () =
         let
           val property = ("pf.z", joined z)
           fun result known z k th = witness (k, "pf.n", And (In (n, d), And (inside (z, n), inside (m, n)))) (by (th @ known) (And (In (k, d), And (inside (z, k), inside (m, k)))))
@@ -134,9 +134,10 @@ struct
                  in result known whole longer [in_d, one, two] end))) end
         in #induction lists property (ListPair.mapEq (fn (goal, proof) => prove goal proof)
              (#goals lists property, first :: List.map step (numbered clauses))) end
-      (* each theorem has a proof *)
-      val complete =
+      (* each theorem has a proof. A function, because it is slow and the checker does not need it *)
+      fun complete () =
         let
+          val join = join ()
           fun found z n = And (In (n, d), occurs (z, n))
           fun some z = Exists ("pf.n", found z n)
           val property = ("pf.z", some z)
@@ -167,7 +168,7 @@ struct
                  in witness (Cons (r, l), "pf.n", found r n) (and_intro in_d (first_in known (r, l))) end) end
         in #induction theorems property (ListPair.mapEq (fn (goal, proof) => prove goal proof)
              (#goals theorems property, List.map step (numbered clauses))) end
-    in {sound = sound, join = join, complete = complete} end
+    in {sound = sound, complete = complete} end
 
   (* (all x ((x in c) iff (x is a set, and there is a proof in which x occurs))), for c = Least clauses. The free variables of
      clauses stay free. No such variable, and no variable of a clause, has a name with a point *)
@@ -178,7 +179,7 @@ struct
     let
       val {sound, complete, ...} = laws clauses
       val (known, known') = (assume (In (t, here)), assume (And (Set t, Exists ("pf.n", And (In (n, d), occurs (t, n))))))
-      val one = by [values complete [t], known, set_from here t] (And (Set t, Exists ("pf.n", And (In (n, d), occurs (t, n)))))
+      val one = by [values (complete ()) [t], known, set_from here t] (And (Set t, Exists ("pf.n", And (In (n, d), occurs (t, n)))))
       val two = take "pf.n" (and_right known') (fn h => by [values (values sound [n]) [t], h, known'] (In (t, here)))
       val th = by [discharge (statement known) one, discharge (statement known') two] (Iff (statement known, statement known'))
       val th = is (proof_law (here, d, oc)) (generalisation "pf.x" th)
