@@ -4,12 +4,12 @@ structure CT = Checker (structure Before = Stage03 structure S = Stage04 val def
 structure ST = StageChecker (structure Before = Stage03 structure S = Stage04 val definitions = [] val stage = 4);
 val _ =
   let
-    open Terms Stage04 ST Names CodeNames QuantifierNames ExpressionNames ProgramNames ProofNames CheckerNames
+    open Terms Stage04 ST Names CodeNames QuantifierNames ExpressionNames AxiomNames ProgramNames ProofNames CheckerNames
     fun test name th p = check ("checker for Stage04: " ^ name) (List.null (assumptions th) andalso statement th = p)
     val rules = StageRules.stage04_rules
     val law = CT.checker_law rules
-    val [s, st, y, l, x] = List.map Variable ["s", "k.s", "k.y", "k.l", "k.x"]
-    val Provable = Stage04Theorems (StageRules.Letters, AllSets) s
+    val [st, y, l, x] = List.map Variable ["k.s", "k.y", "k.l", "k.x"]
+    val Provable = Stage04Theorems (StageRules.Letters, AllSets) (SetAxioms AllSets)
     val run_of = coded (checker rules)
 
     (* a proof of ((i in {i | i in i}) iff (i is a set and (i in i))), where the variable i, and k in "i is a set", are the letters 0
@@ -27,17 +27,17 @@ val _ =
     val (one, two) = (member (i', with_number (7, [i', p])), conj (no (all (k', no (member (i', k')))), p))
     val goal = conj (to (one, two), to (two, one))
     (* the empty list is a list; the variable i is a term; so p is a formula; the law of class terms *)
-    val steps = steps_tree rules [(90, [nil_tree, i, p, k]), (57, [i', i']), (60, [i]), (76, [])]
-    val (fact, rest) = (with_number (19, [nil_tree, goal]),
-      List.map with_number [(12, [bottom, p]), (12, [nil_tree, i']), (15, [nil_tree])])
+    val steps = [(95, [nil_tree, i, p, k]), (62, [i', i']), (65, [i]), (81, [])]
+    val facts = [(20, [nil_tree, goal]), (13, [bottom, p]), (13, [nil_tree, i']), (16, [nil_tree])]
+    val (steps, fact :: rest) = (steps_tree rules steps, List.map with_number facts)
     val (_, run) = CT.checker_result rules steps
     val th = by_checker law (steps, nil_tree, goal, list_tree rest) run
   in
     test "what it accepts is provable in Stage04" (accepted law)
-      (every ["s", "k.s", "k.y", "k.l", "k.x"] (chain [Set st, Set y, Set l, Set x, In (Triple (run_of, st, y), Results),
-        In (Ordered (Ordered (number 19, Ordered (l, x)), y), Listed)] (In (Ordered (l, x), Provable))));
+      (every ["k.s", "k.y", "k.l", "k.x"] (chain [Set st, Set y, Set l, Set x, In (Triple (run_of, st, y), Results),
+        In (Ordered (Ordered (number 20, Ordered (l, x)), y), Listed)] (In (Ordered (l, x), Provable))));
     test "it accepts a proof of (i in {i | i in i}) iff (i is a set and i in i)" run
       (In (Triple (run_of, tree_term steps, tree_term (list_tree (fact :: rest))), Results));
-    test "so this is provable" th (Forall ("s", In (Ordered (tree_term nil_tree, tree_term goal), Provable)));
+    test "so this is provable" th (In (Ordered (tree_term nil_tree, tree_term goal), Provable));
     finish ()
   end;
