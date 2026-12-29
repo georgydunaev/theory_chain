@@ -85,6 +85,7 @@ struct
   structure M = Natural (structure Before = Before structure S = S val definitions = definitions)
   open Terms S M.H.Tools.Rules M Names M.H CodeNames QuantifierNames SequentNames ProgramNames ProofNames CheckerNames
   structure R = Stage01Rules
+  structure Lists_ = ProofLists (structure Before = Before structure S = S val definitions = definitions)
   val facts = v "k.facts"
   val clauses = List.map rule_clause R.stage01_rules
   val system = I.assumed facts clauses
@@ -290,4 +291,22 @@ struct
         ([List.nth (sets, 0), List.nth (sets, 1), fact_set] @ List.map assume [gives, there])
       val th = List.foldl (fn (h, th) => use h th) (values rules_are_correct [s, l, x]) [List.nth (sets, 2), List.nth (sets, 3), follows]
     in close ["s", "k.s", "k.y", "k.l", "k.x"] (given [Set st, Set y, Set l, Set x, gives, there] th) end
+
+  (* s: x is provable from l in Stage01, by one run of the checker. law as above, run: the theorem that the checker gives for some steps
+     a list with the fact (8, (l, x)) in front, as Checker.result_of proves it. l, x, rest: written out, rest is the rest of the list *)
+  fun by_checker law (steps, l, x, rest) run =
+    let
+      fun tree_set t = case t of
+          Number n => number_set n | Nothing => is (Set No_parts) N.empty_is_set | Program _ => raise Fail "by_checker"
+        | Pair_tree (a, b) => by [pair_set (tree_term a, tree_term b), tree_set a, tree_set b] (Set (tree_term t))
+      val fact = Pair_tree (Number R.proved, Pair_tree (l, x))
+      val (y, z) = (v "x", v "l")
+      val in_front =                                       (* x, l: x occurs in the list cons (x, l) *)
+        let val hyps = [Set y, Set z]
+        in with_class (M.meaning ("pf.oc", Listed, listed_clauses)) (close ["x", "l"] (given hyps (Lists_.first_in (List.map assume hyps) (y, z)))) end
+      val first = List.foldl (fn (t, th) => use (tree_set t) th) (values in_front [tree_term fact, tree_term rest]) [fact, rest]
+      val given_here = [tree_set steps, tree_set (cons_tree (fact, rest)), tree_set l, tree_set x, run, first]
+      val th = values (accepted law) [s, tree_term steps, tree_term (cons_tree (fact, rest)), tree_term l, tree_term x]
+      val th = List.foldl (fn (h, th) => use (case statement th of Implies (p, _) => is p h | _ => raise Fail "by_checker") th) th given_here
+    in generalisation "s" th end
 end;

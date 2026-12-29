@@ -13,7 +13,7 @@ val _ =
     val bottom = Pair_tree (Number 0, Nothing)
     fun step (n, values) = Pair_tree (Number n, values)
     fun list ts = List.foldr cons_tree nil_tree ts
-    fun answer steps = result_of programs (checker rules) (list steps)
+    fun answer steps = checker_result rules (list steps)
     (* the last step first *)
     val first = step (0, Nothing)
     val good = [step (1, Pair_tree (bottom, bottom)), first]
