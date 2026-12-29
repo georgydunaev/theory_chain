@@ -313,29 +313,18 @@ struct
       fun statements o' = operation_laws (Fractions, ByValue, o') @ [CutOperationNames.neutral (Fractions, ByValue, o') (fraction unit)]
     in (fn o' => ListPair.mapEq finished (statements o', laws), fraction unit) end
 
-  (* the theorems for real numbers *)
+  (* the theorems for real numbers. laws: the 8 laws of the operation, and that unit is neutral *)
   fun for_reals (laws, o', unit) statements =
     let
-      fun without th = case statement th of
-          Implies (h, _) => (case List.find (fn known => statement known = h) laws of SOME known => without (use known th) | NONE => th)
-        | _ => th
-      val names = List.drop (operation_names, 3)
+      val (order_and_operation, is_neutral) = (List.take (laws, 8), List.nth (laws, 8))
       fun real (i, (p, th)) =
         let
-          val th = without (values th [Fractions, ByValue, o'])
-          val terms = List.map (fn x => if i = 4 andalso x = "x" then unit else Variable x) names
-          val th = without' laws (List.foldl (fn (s, th) => all_elim s th) th terms)
+          (* the 5th law is about the neutral element: unit in place of x *)
+          val terms = [Fractions, ByValue, o', a, b, c, if i = 5 then unit else x, y]
+          val th = List.foldl (fn (known, th) => use known th) (values th terms) order_and_operation
+          val th = if i = 5 then from (Real a) (fn h => use is_neutral (use h th)) else th
         in close law_names (is p th) end
-      and without' laws th =
-        let
-          fun drop th = case statement th of
-              Implies (h, p) =>
-                (case List.find (fn known => statement known = h) laws of
-                   SOME known => drop (use known th)
-                 | NONE => discharge h (drop (use (assume h) th)))
-            | _ => th
-        in drop th end
-    in ListPair.mapEq real (List.tabulate (List.length statements, fn i => i), ListPair.zipEq (statements, Operations.combined)) end
+    in ListPair.mapEq real (List.tabulate (List.length statements, fn i => i + 1), ListPair.zipEq (statements, Operations.combined)) end
   val (sum_for, zero_unit) = laws_of sum
   val sum_of_fractions = sum_for FractionSum
   val (product_for, one_unit) = laws_of product
