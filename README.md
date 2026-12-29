@@ -57,6 +57,9 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   `SetTheory/codes.ML`: codes of formulas; each code can be read in only one way. `SetTheory/codes_test.ML`: the statements.
   `SetTheory/provable.ML`: provable formulas and the deduction theorem for propositional logic, now also proved in Stage04.
   `SetTheory/provable_test.ML`: the statements, and an example.
+  `SetTheory/quantifiers.ML`: the coded logic of Stage00 with quantifiers, and its deduction theorem for one class of
+  assumptions. `SetTheory/quantifiers_test.ML`: the statements, and cases in which the definitions must hold or must fail.
+  `SetTheory/hilbert.ML`: small proofs in the coded logics.
   `SetTheory/tools.ML`: small steps for the proofs in this folder.
 - `Stage04/to_stage03.ML`: proofs with class terms, turned into proofs in Stage03.
 - `Stage00_equality_first_stopped/`: earlier work on a first theorem about `=`, with its own copy of the tools.

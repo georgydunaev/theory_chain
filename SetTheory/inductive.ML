@@ -32,25 +32,30 @@ sig
   type definition = {class : Terms.term, closed : S.theorem list,
                      goals : Terms.variable * Terms.formula -> Terms.formula list,
                      induction : Terms.variable * Terms.formula -> S.theorem list -> S.theorem,
-                     cases : S.theorem}
+                     cases : unit -> S.theorem}
   (* class: the least class. closed: it is closed under each clause.
      induction (x, p) steps: (all x ((x in class) -> p)). The steps are proofs of goals (x, p), one for each clause:
        for all variables, if side, and each premise t is in the class and p[t/x], and the result r is a set, then p[r/x].
        The variables of the clauses must not be free in p.
-     cases: (all x ((x in class) -> (c1 or (c2 or ...)))). For a clause, c is: there are values for its variables with
+     cases (): (all x ((x in class) -> (c1 or (c2 or ...)))). For a clause, c is: there are values for its variables with
        (side and (the premises are in the class and ((the result is a set) and (x = the result)))) *)
   val define : Clauses.clause list -> definition
+  (* by_cases d clauses t goal proof: ((t in class) -> goal), for the definition d with these clauses. proof n h is the proof of
+     goal for the n-th clause. h: (side and (the premises are in the class and ((the result is a set) and (t = the result)))), where
+     each variable x of the clause has the name x' *)
+  val by_cases : definition -> Clauses.clause list -> Terms.term -> Terms.formula -> (int -> S.theorem -> S.theorem) -> S.theorem
   (* assumed c clauses: the same for a variable c, with Clauses.hypotheses c clauses as assumptions. So a proof about large
      classes can use variables. defined c clauses: the hypotheses, proved for c, the least class, perhaps with other names for
      bound variables *)
   val assumed : Terms.term -> Clauses.clause list -> definition
+  structure Tools : sig structure Q : sig val equal : S.theorem list -> Terms.term * Terms.term -> S.theorem end end
   val defined : Terms.term -> Clauses.clause list -> S.theorem list
 end =
 struct
   structure Tools = Tools (structure Before = Before structure S = S val definitions = definitions)
   open Terms S Tools.Rules Tools Clauses
   type definition = {class : term, closed : theorem list, goals : variable * formula -> formula list,
-                     induction : variable * formula -> theorem list -> theorem, cases : theorem}
+                     induction : variable * formula -> theorem list -> theorem, cases : unit -> theorem}
   fun open_variables ({variables, ...} : clause) th = List.foldl (fn (x, th) => all_elim (Variable x) th) th variables
 
   (* the rules for the class least, from the theorems closed, and from every: every x c is the theorem that x is in the class c,
@@ -80,7 +85,7 @@ struct
           val in_class = List.foldl (fn (closed, th) => use closed th) th all
         in generalisation x (discharge h (by [in_c (Variable x), in_class] p)) end
 
-      val cases =
+      fun cases () =
         let
           val x = L.other_than (k :: used)
           fun parts ({side, premises, result, ...} : clause) =
@@ -164,4 +169,29 @@ struct
       val th = generalisation x (discharge inside (by (th :: List.map assume premises) (In (Variable x, Variable k))))
       val equal = Q.equal [] (class, c)
     in ListPair.mapEq (fn (p, th) => Q.replace [equal] th p) (hypotheses c clauses, closed @ [generalisation k (given premises th)]) end
+
+  fun by_cases ({class, cases, ...} : definition) clauses t goal proof =
+    let
+      fun primed ({variables, side, premises, result} : clause) =
+        let
+          (* t may have a variable of the clause: so its place is kept free until the variables have their new names *)
+          val body = List.foldr And (Equal (Variable "class.t", result)) (side :: List.map (fn t => In (t, class)) premises @ [Set result])
+          val body = List.foldl (fn (x, p) => substitute (Variable (x ^ "'"), x, p)) body (List.rev variables)
+        in (List.map (fn x => x ^ "'") variables, substitute (t, "class.t", body)) end
+      val all = List.map primed clauses
+      fun either [(xs, p)] = some xs p
+        | either ((xs, p) :: rest) = Or (some xs p, either rest)
+        | either [] = raise Fail "by_cases"
+      fun one (n, (xs, p)) =
+        let fun open_all [] h = proof n (Q.replace [] h p)
+              | open_all (x :: xs) h = take x h (open_all xs)
+            val whole = some xs p
+        in discharge whole (open_all xs (assume whole)) end
+      val steps = List.map one (ListPair.zip (List.tabulate (List.length all, fn n => n), all))
+      val h = assume (In (t, class))
+      fun join [th] c = use c th
+        | join (th :: rest) c = (case statement c of
+              Implies (_, q) => or_elim c th (discharge q (join rest (assume q))) | _ => raise Fail "by_cases")
+        | join [] _ = raise Fail "by_cases"
+    in discharge (In (t, class)) (join steps (Q.replace [] (use h (Q.put t (cases ()))) (either all))) end
 end;

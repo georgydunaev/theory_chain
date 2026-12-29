@@ -79,6 +79,7 @@ struct
     local
       val f = Recursion (a, g)
       val {closed, goals, induction = f_induction, cases, ...} = I.define (recursion_clauses (a, g))
+      val all_cases = cases ()
       fun next y = Value (g, y)
       val start = In (a, d)
       val stays = Forall ("y", Implies (In (y, d), In (next y, d)))
@@ -116,7 +117,7 @@ struct
           val first = And (Not False, And (Set (Ordered (zero, a)), Equal (r, Ordered (zero, a))))
           val second = And (And (Set m, And (Set u, Set (next u))), And (pair (m, u),
             And (Set (Ordered (after m, next u)), Equal (r, Ordered (after m, next u)))))
-        in at [r] cases (Implies (pair (s, t), Or (first, Exists ("m", Exists ("u", second))))) end
+        in at [r] all_cases (Implies (pair (s, t), Or (first, Exists ("m", Exists ("u", second))))) end
       fun equal_parts (s, t) (s', t') = at [s, t, s', t'] X.ordered_equal
         (chain [Set s, Set t, Set s', Set t', Equal (Ordered (s, t), Ordered (s', t'))] (And (Equal (s, s'), Equal (t, t'))))
       fun cases_of th = case statement th of
