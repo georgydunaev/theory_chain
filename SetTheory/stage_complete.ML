@@ -186,4 +186,76 @@ struct
   val table = if stage < 2 then table else all_facts table (10, relation, replaced_clauses (w, f, nf) (ls, oc)) none
   val table = if stage < 3 then table else all_facts table (11, exchanged, exchanged_clauses (w, f)) none
   val table = all_facts table (8, sequents, proof_clauses) none
+
+  (* Stage04: the list l of a theorem (l, x) is a list. So the rules for "in all formulas of l" can be used *)
+  val shorter_list =
+    let
+      val [p', l'] = List.map v ["p'", "l'"]
+      val pl = Cons (p, l)
+      val hyps = [Set p, Set l, In (pl, ls4)]
+      val sets = code_set 6 [p, l] :: code_set 6 [p', l'] :: set_from f4 p' :: set_from ls4 l' :: List.map assume hyps
+      val th = I.by_cases lists4 (list_clauses f4) pl (In (l, ls4)) (fn n => fn h =>
+        if n = 0 then by (h :: codes_law "nil and cons" [p, l] :: turned (pl, Nil) :: sets) (In (l, ls4))
+        else let val parts = by (h :: codes_law "cons" [p, l, p', l'] :: sets) (And (Equal (p, p'), Equal (l, l')))
+             in Q.replace [Q.symmetric (and_right parts)] (by (h :: sets) (In (l', ls4))) (In (l, ls4)) end)
+    in close ["p", "l"] (given hyps (use (assume (List.last hyps)) th)) end
+  fun list_of_theorem () =
+    let
+      fun body ts = case ts of [l, _] => In (l, ls4) | _ => raise Fail "list_of_theorem"
+      fun step n known =
+        let
+          val pl = Cons (p, l)
+          val (a, c) = (v "a", v "c")
+          val [(r, _)] = rules_for theorems4 n
+          val (_, [_, result]) = fact_parts (change X (#result (List.nth (rules, r))))
+          val (ac, ca) = (To (a, c), To (c, a))
+          (* the class of terms and its law: see class_law *)
+          val (x, sets) = if n <> 6 then (code result, sets_in result) else
+            (LeibnizNames.Both (a, c), [code_set 0 [], code_set 2 [a, c], code_set 2 [c, a], code_set 2 [ca, Bottom], code_set 2 [ac, Negation ca],
+              code_set 2 [To (ac, Negation ca), Bottom]])
+          fun premise (l', x) = from_tuple body [l', x] (code_set 6 [p, l] :: known)
+          val t = if n = 11 then v "m" else l
+          val th = case n of
+              8 => premise (l, p) | 9 => premise (l, p)
+            | 10 => by (premise (pl, q) :: values shorter_list [p, l] :: known) (In (l, ls4)) | _ => by known (In (t, ls4))
+        in to_tuple body [t, x] (set_from ls4 t :: sets @ known) th end
+    in over_tuples [l, x] theorems4 body (List.tabulate (List.length clauses4, step)) end
+  (* the clause n of Stage04, whose rule is r, if it needs that l is a list *)
+  fun with_list lists_of table r known goal =
+    let
+      fun body ts = case ts of [l, _] => In (l, ls4) | _ => raise Fail "with_list"
+    in by (from_tuple body [l, p] (values lists_of [Ordered (l, p)] :: known) :: ready table v r @ known) goal end
+
+  val table = if stage < 4 then table else
+    let
+      val table = all_facts table (12, old_formulas, formula_clauses u) none
+      val table = all_facts table (13, expressions, expression_clauses u) none
+      val table = all_facts table (14, absent, absent_clauses (u, ex)) none
+      val table = all_facts table (15, put, put_clauses (u, ex, nx)) none
+      val table = all_facts table (16, lists4, list_clauses f4) none
+      val table = all_facts table (17, occurring4, occurs_clauses (f4, ls4)) none
+      val table = each_facts table new_lists (18, u, true, fn (t, y) => In (Triple (t, F, y), nx), 85, "i")
+      val table = each_facts table new_lists (19, ls4, false, fn (t, y) => In (Ordered (y, t), oc4), 87, "m")
+      val lists_of = list_of_theorem ()
+      fun special n = case n of
+          6 => SOME (class_law table 95) | 9 => SOME (with_list lists_of table 98) | 11 => SOME (with_list lists_of table 100) | _ => NONE
+    in all_facts table (20, theorems4, clauses4) special end
+
+  (* z: if z is in the class of the theorems (l, x) of the stage, then the rules prove the fact (8, z), or in Stage04 (20, z) *)
+  val rules_are_complete =
+    let
+      val z = v "k.z"
+      val SOME (_, law) = List.find (fn (n, _) => n = proved_number) table
+      val th = generalisation "k.z" (law [z])
+      val th = with_class (Setting.M.meaning ("k.facts", Clauses.Least clauses, clauses)) th
+    in with_definitions (only_letters, letters_are_letters) th end
+
+  (* z: if z is a theorem (l, x) of the stage, then the checker for its rules accepts a proof of it: for some steps m.s, it gives a
+     list m.y in which this fact occurs. law is what CompleteChecker.complete_law says about these rules *)
+  fun accepts law =
+    let
+      val z = v "k.z"
+      val th = values rules_are_complete [z]
+      val provable = case statement th of Implies (h, _) => h | _ => raise Fail "accepts"
+    in close ["k.z"] (discharge provable (use (use (assume provable) th) (values law [Ordered (number proved_number, z)]))) end
 end;
