@@ -26,6 +26,9 @@ functor Subtraction (structure Before : STAGE03 structure S : STAGE04 where type
 sig
   (* the premises difference_premises, for FractionSum and zero_fraction *)
   val fractions : S.theorem list
+  (* from real_numbers.ML *)
+  val product_of_fractions : S.theorem list
+  val fractions_distribute : S.theorem
   (* every real_difference_names p, for each p of real_difference_laws *)
   val reals : S.theorem list
 end =

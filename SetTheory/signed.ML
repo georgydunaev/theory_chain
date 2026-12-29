@@ -96,13 +96,11 @@ struct
   end
 end;
 
-functor SignedNumbers (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
-                       val definitions : Kernel.theorem list) :
+functor SignedCuts (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
+                    val definitions : Kernel.theorem list) :
 sig
   (* every system_names (chain (signed_premises variables) (every signed_names p)), for each p of signed_laws variables *)
   val general : S.theorem list
-  (* every signed_names p, for each p of signed_laws reals: the laws of all real numbers *)
-  val real_numbers : S.theorem list
 end =
 struct
   structure X = Relations (structure Before = Before structure S = S val definitions = definitions)
@@ -110,9 +108,7 @@ struct
   structure CutLaws = Cuts (structure Before = Before structure S = S val definitions = definitions)
   structure Operations = CutOperations (structure Before = Before structure S = S val definitions = definitions)
   structure Differences = CutDifferences (structure Before = Before structure S = S val definitions = definitions)
-  structure Distribution = Distributive (structure Before = Before structure S = S val definitions = definitions)
-  structure Subtracted = Subtraction (structure Before = Before structure S = S val definitions = definitions)
-  structure RN = RealNumbers (structure Before = Before structure S = S val definitions = definitions)
+  structure Distribution = DistributiveCuts (structure Before = Before structure S = S val definitions = definitions)
   open Terms S X.Tools.Rules X.Tools Names RelationNames CutNames CutOperationNames CutDifferenceNames DistributiveNames SignedNames
   val [f, r, s, m, n, i, a, b, c, d, e, g, x, y, z, u, w] =
     List.map Variable ["f", "r", "s", "m", "n", "i", "a", "b", "c", "d", "e", "g", "x", "y", "z", "u", "w"]
@@ -154,7 +150,7 @@ struct
   val zero_set = N.element_is_set M.zero_is_number
   val one_set = N.element_is_set (use M.zero_is_number (all_elim plus_sign M.after_is_number))
   val signs_differ = is (Not (Equal (plus_sign, minus_sign)))
-    (by [use M.zero_is_number (all_elim plus_sign M.after_is_not_zero),
+    (by [is (Not (Equal (minus_sign, plus_sign))) (use M.zero_is_number (all_elim plus_sign M.after_is_not_zero)),
          from (Equal (plus_sign, minus_sign)) turned] (Not (Equal (plus_sign, minus_sign))))
   (* u, w: (the parts of with_parts [u, w] are u and w) *)
   val (plus_part_law, minus_part_law) =
@@ -168,7 +164,7 @@ struct
           val inside = at [sign, x] pairs (chain [Set sign, Set x] (Iff (In (Ordered (sign, x), whole), p (sign, x))))
           val not_equal = from (Equal (minus_sign, plus_sign)) turned
         in close ["u", "w"] (is (Equal (Section (whole, sign), part)) (Q.from_elements (generalisation "x"
-             (by [section, inside, sign_set, from (In (x, part)) N.element_is_set, Q.reflexive sign, signs_differ, not_equal]
+             (by [section, inside, is (Set sign) sign_set, from (In (x, part)) N.element_is_set, Q.reflexive sign, signs_differ, not_equal]
                 (Iff (In (x, Section (whole, sign)), In (x, part))))))) end
     in (law plus_sign zero_set u, law minus_sign one_set w) end
 
@@ -190,30 +186,41 @@ struct
   fun minus (t, t') = Difference (f, r, s) (t, t')
   val (ab, abc) = (["a", "b"], ["a", "b", "c"])
   val [known_a, known_b, known_c] = List.map (assume o cut) [a, b, c]
+  (* the same law, with the names of bound variables as in f *)
+  fun shaped f th ts = is (f (List.map #1 ts)) (th ts)
+  fun equal_shape f = shaped (fn ts => Equal (f ts))
+  fun commutes o' = equal_shape (fn [a, b] => (o' (a, b), o' (b, a)) | _ => raise Fail "commutes")
+  fun associates o' = equal_shape (fn [a, b, c] => (o' (o' (a, b), c), o' (a, o' (b, c))) | _ => raise Fail "associates")
+  fun gives_cut o' = shaped (fn [a, b] => cut (o' (a, b)) | _ => raise Fail "gives_cut")
   fun neutral_law ths j unit = law ["a"] (discharge (cut a) (fit (find (neutral (f, r, #1 unit) (#2 unit))) (fit known_a (List.nth (ths, j)))))
-  val pn = law ab (hd sums)
-  val p_commute = law ab (List.nth (sums, 1))
-  val p_associate = law abc (List.nth (sums, 2))
-  val p0 = neutral_law sums 4 (s, n)
-  val tn = law ab (hd products)
-  val t_commute = law ab (List.nth (products, 1))
-  val t_associate = law abc (List.nth (products, 2))
-  val times_one = neutral_law products 4 (m, i)
+  val pn = gives_cut plus (law ab (hd sums))
+  val p_commute = commutes plus (law ab (List.nth (sums, 1)))
+  val p_associate = associates plus (law abc (List.nth (sums, 2)))
+  val p0 = equal_shape (fn ts => (plus (hd ts, Zero_cut k), hd ts)) (neutral_law sums 4 (s, n))
+  val tn = gives_cut times (law ab (hd products))
+  val t_commute = commutes times (law ab (List.nth (products, 1)))
+  val t_associate = associates times (law abc (List.nth (products, 2)))
+  val times_one = equal_shape (fn ts => (times (hd ts, One_cut k), hd ts)) (neutral_law products 4 (m, i))
   val monotone_sum = close abc (List.nth (sums, 3))
-  val distribute = law abc (given [cut a, cut b, cut c]
-    (List.foldl (fn (p, th) => fit (find p) th) (values Distribution.general [f, r, s, m, a, b, c]) (DistributiveNames.premises (f, r, s, m))))
+  val distribute = equal_shape (fn [a, b, c] => (times (a, plus (b, c)), plus (times (a, b), times (a, c))) | _ => raise Fail "distribute") (law abc (given [cut a, cut b, cut c]
+    (List.foldl (fn (p, th) => fit (find p) th) (values Distribution.general [f, r, s, m, a, b, c]) (DistributiveNames.premises (f, r, s, m)))))
   val differences = List.map (fn th => with_premises (difference_premises (f, r, s, n)) (values th [f, r, s, n, a, b, c])) Differences.differences
-  val [minus_in, minus_law, minus_empty, _, cancel_law] = ListPair.map (fn (names, th) => law names th)
-    ([ab, ab, ab, abc, abc], differences)
-  val cancel_inside = law abc (List.nth (differences, 3))
+  val [minus_in, minus_law, minus_empty, _, cancel_law] = ListPair.map (fn ((names, f), th) => shaped f (law names th))
+    ([(ab, fn [a, b] => cut (minus (b, a)) | _ => raise Fail "minus"),
+      (ab, fn [a, b] => Implies (Inside (a, b), Equal (plus (a, minus (b, a)), b)) | _ => raise Fail "minus"),
+      (ab, fn [a, b] => Implies (Inside (b, a), Equal (minus (b, a), EmptyClass)) | _ => raise Fail "minus"),
+      (ab, fn _ => False),
+      (abc, fn [a, b, c] => Implies (Equal (plus (a, c), plus (b, c)), Equal (a, b)) | _ => raise Fail "minus")], differences)
+  val cancel_inside = shaped (fn [a, b, c] => Implies (Inside (plus (a, c), plus (b, c)), Inside (a, b)) | _ => raise Fail "cancel_inside")
+    (law abc (List.nth (differences, 3)))
   val order_laws = [compared (f, r), CutNames.transitive (f, r), dense (f, r)]
   val zero_is = and_left (find (neutral (f, r, s) n))
   val one_is = and_left (find (neutral (f, r, m) i))
-  fun cut_of (t, t_in) = (Below (f, r) t,
-    fit t_in (with_premises order_laws (values (List.nth (CutLaws.cuts, 4)) [f, r, a, b, Variable "h", Variable "k", x, t])))
+  fun cut_of (t, t_in) = (Below (f, r) t, is (cut (Below (f, r) t))
+    (fit t_in (with_premises order_laws (values (List.nth (CutLaws.cuts, 4)) [f, r, a, b, Variable "h", Variable "k", x, t]))))
   val (zero', one') = (cut_of (n, zero_is), cut_of (i, one_is))
-  fun compare (s', t') = fit (#2 t') (fit (#2 s') (with_premises [compared (f, r)]
-    (values (List.nth (CutLaws.cuts, 3)) [f, r, #1 s', #1 t', Variable "h", Variable "k", x, y])))
+  fun compare (s', t') = is (Or (Inside (#1 s', #1 t'), Inside (#1 t', #1 s'))) (fit (#2 t') (fit (#2 s') (with_premises [compared (f, r)]
+    (values (List.nth (CutLaws.cuts, 3)) [f, r, #1 s', #1 t', Variable "h", Variable "k", x, y]))))
   (* the cut of n is empty *)
   val empty =
     let
@@ -267,7 +274,7 @@ struct
         val a_is = use b_in_a (minus_law [(b, at_b), (a, at_a)])                           (* b + u = a *)
         val sum = follow [equation known ((U ++ D) ++ B, (B ++ U) ++ D), Q.equal [a_is] (t ((B ++ U) ++ D), t (A ++ D)), same]
         val c_is = cancel known (U ++ D, C, B) sum                                         (* u + d = c *)
-        val d_in_c = Q.replace [equation known (D ++ U, U ++ D), c_is] (adds known (D, U)) (Inside (t D, t (U ++ D)))
+        val d_in_c = Q.replace [equation known (D ++ U, U ++ D)] (adds known (D, U)) (Inside (t D, t (U ++ D)))
         val d_in_c = Q.replace [c_is] d_in_c (Inside (d, c))
         val known = minus_in [(d, at_d), (c, at_c)] :: known
         val W = N (minus (c, d))
@@ -384,7 +391,7 @@ struct
         in (result (p, p'), follow [Q.equal [th, th'] (make (signed_to_term e, signed_to_term e'), make (signed_term p, signed_term p')),
              on_cuts law (List.map (cut_in known) [#1 p, #2 p, #1 p', #2 p'])]) end
     in case e of
-         V pair => (pair, same (signed_term pair))
+         V pair => (pair, Q.reflexive (signed_term pair))
        | Add es => two sum_of_pairs (SignedSum k) es (fn ((a, b), (c, d)) => (a ++ c, b ++ d))
        | Mul es => two product_of_pairs (SignedProduct k) es (fn ((a, b), (c, d)) => (a ** c ++ b ** d, a ** d ++ b ** c))
        | Neg e => let val ((a, b), th) = pair_of known e
@@ -503,11 +510,27 @@ struct
             if h = cut a then given [h, h'] (proof q) else for_signed xs (goal (List.length xs, p)) proof
         | _ => for_signed xs (goal (List.length xs, p)) proof
     in close system_names (given (signed_premises k) (close signed_names (is p th))) end) (signed_laws k, proofs)
+end;
 
+functor SignedNumbers (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
+                       val definitions : Kernel.theorem list) :
+sig
+  (* every signed_names p, for each p of signed_laws reals: the laws of all real numbers *)
+  val real_numbers : S.theorem list
+end =
+struct
+  structure Subtracted = Subtraction (structure Before = Before structure S = S val definitions = definitions)
+  structure Cuts = SignedCuts (structure Before = Before structure S = S val definitions = definitions)
+  structure Tools = Tools (structure Before = Before structure S = S val definitions = definitions)
+  open Terms S Tools SignedNames
+  fun is p th = Q.replace [] th p
+  (* as use, but h may have other names for bound variables than the premise of th *)
+  fun fit h th = case statement th of
+      Implies (p, _) => use (if statement h = p then h else is p h) th | _ => raise Fail "fit"
   val real_numbers =
     let
       val {f, r, s, m, n, i} = SignedNames.reals
-      val known = Subtracted.fractions @ RN.product_of_fractions @ [RN.fractions_distribute]
+      val known = Subtracted.fractions @ Subtracted.product_of_fractions @ [Subtracted.fractions_distribute]
       fun real ((_, p), th) = is (List.foldr Forall p signed_names) (List.foldl (fn (h, th) => fit h th) (values th [f, r, s, m, n, i]) known)
-    in ListPair.mapEq real (signed_laws SignedNames.reals, general) end
+    in ListPair.mapEq real (signed_laws SignedNames.reals, Cuts.general) end
 end;
