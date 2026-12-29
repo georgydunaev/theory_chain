@@ -348,26 +348,27 @@ struct
       val th = same_shape (th :: known) Nil (exists (k, member (i, k)), exists (k, a))
       val th = into_ways Nil (set_meaning known (k, i), Q.reflexive (term (exists (k, a)))) th
     in follow known (V (IsS (n0, i)), V (IsS (k, i)), exists (k, a)) (use_law set_renamed [i, n0, k] known (two_ways Nil (IsS (n0, i), IsS (k, i)))) th end)
-  fun class_law_of (i, k, u) = both (V (At (Eq (n1, i), Is (n2, i, u))), conj (exists (k, V (old_atom_of (i, k))), V u))
-  val class_law = law ["i", "k", "k.u"] (user i @ user k @ apart [i, k] @ [In (u, f), nf_of (n1, u), nf_of (n2, u)]) (fn known =>
+  val class_atom = law ["i", "k.u"] (user i @ [In (u, f), nf_of (n1, u), nf_of (n2, u)]) (fn known =>
     let
-      val known = eq_in (fixed @ known) [(n1, i), (n2, k)]
+      val known = eq_in (fixed @ known) [(n1, i)]
       val c = Is (n2, i, u)
       val whole = At (Eq (n1, i), c)
-      val known = use_law class_formula [n2, i, u] known (In (c, f)) :: use_law set_formula [i, n0] known (In (IsS (n0, i), f)) ::
-        use_law at_formula [Eq (n1, i), Eq (n2, k)] known (In (old_atom_of (i, k), f)) :: known
+      val known = use_law class_formula [n2, i, u] known (In (c, f)) :: use_law set_formula [i, n0] known (In (IsS (n0, i), f)) :: known
       val known = use_law im_formula [i, c] known (In (Im (i, c), f)) :: use_law at_formula [Eq (n1, i), c] known (In (whole, f)) ::
         use_law class_free [n2, i, u, n1] known (nf_of (n1, c)) :: known
-      val some = exists (k, V (old_atom_of (i, k)))
       val one = use_law at_variable [i, c] known (two_ways Nil (whole, Im (i, c)))
       val two = use_law im_class [i, u] known (two_ways Nil (Im (i, c), term (class_body (i, u))))
-      val th = follow known (V whole, V (Im (i, c)), class_body (i, u)) one two
-      (* for "i is a set": its translation. As a variable, so that same_shape does not look into it *)
-      val set = use_law set_translated [i, k] known (two_ways Nil (IsS (n0, i), term some))
+    in follow known (V whole, V (Im (i, c)), class_body (i, u)) one two end)
+  (* d: the translation of (i in {i | p}), e: "i is a set", d': the translation of (i in k). The codes of these formulas are large *)
+  val class_law = law ["k", "k.d", "k.e", "k.d'", "k.u"] ([In (k, w)] @ formulas_here [d, e, d', u] @
+      [two_ways Nil (d, Conj (e, u)), two_ways Nil (e, Some (k, d'))]) (fn known =>
+    let
+      val known = nil_list :: known
+      val some = exists (k, V d')
       val last = conj (V (term some), V u)
-      val more = set :: formula known some :: known
-      val th = follow more (V whole, class_body (i, u), last) th (same_shape more Nil (class_body (i, u), last))
-    in use_law join_both [Nil, whole, term last] (th :: formula more last :: known) (proves Nil (term (class_law_of (i, k, u)))) end)
+      val more = formula known some :: known
+      val th = follow more (V d, conj (V e, V u), last) (List.nth (List.rev known, 1)) (same_shape more Nil (conj (V e, V u), last))
+    in use_law join_both [Nil, d, term last] (th :: formula more last :: known) (proves Nil (term (both (V d, last)))) end)
 
   (* ---- a term for the variable i: u is a formula about the class n (n3), u' is u with n for i, and from e, "n is the term", follows
           that u' is d. There is such a class n. Then ((all i u) -> d) ---- *)
