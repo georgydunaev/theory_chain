@@ -76,6 +76,9 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   `SetTheory/programs.ML`: a small programming language, coded as sets: what each instruction does, that a program has at most
   one result, and a rule for proofs about programs that run themselves. `SetTheory/programs_test.ML`: the statements, a program
   that swaps the parts of a pair, and one that never ends.
+  `SetTheory/checker.ML`: from any list of rules, a program that checks proofs, and the theorem that all it accepts follows from
+  the rules. `SetTheory/checker_test.ML`: the theorem for a small list of rules, a proof that the program accepts, and one that it
+  refuses.
   `SetTheory/natural.ML`: the coded logic of Stage01, and tools for proofs about it.
   `SetTheory/hilbert.ML`: small proofs in the coded logics.
   `SetTheory/tools.ML`: small steps for the proofs in this folder.
@@ -85,7 +88,7 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 ## Check
 
     ./check.sh             # everything; stops at the first failure, with a status other than 0
-    ./check.sh kernels     # only the tests of the kernels and SetTheory: 2 minutes
+    ./check.sh kernels     # only the tests of the kernels and SetTheory: 3 minutes
 
 One theorem, in one folder of the workshop (`cd Stage00/workshop`):
 
