@@ -217,7 +217,7 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
               SetTheory/checker.ML: for each list of rules, the checker as such a program, with the theorem.
               SetTheory/stage_checkers.ML: the theorem for the four stages: what the checker for the rules of the stage
               accepts is provable in the stage. Not proved: that the checker accepts a proof of each theorem. The axioms of
-              set theory are not among the rules, so the checker is for pure logic.
+              set theory (SetTheory/axioms.ML) are among the rules.
 
 4.3  From "F is provable" to F  [axiom]
      This looks harmless but makes the theory stronger: by the theorem of Loeb, a consistent theory of this kind
