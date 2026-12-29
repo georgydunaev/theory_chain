@@ -62,6 +62,9 @@ sig
   val formulas_defined : S.theorem list
   (* w, p, q: if p and q are sets and (p -> q) is a formula, then p and q are formulas *)
   val parts_of_to : S.theorem
+  (* the number of a kind of code is a set, and the numbers i < j are different *)
+  val number_set : int -> S.theorem
+  val less : int * int -> S.theorem
 end =
 struct
   structure M = Numbers (structure Before = Before structure S = S val definitions = definitions)

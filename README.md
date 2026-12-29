@@ -73,6 +73,9 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   translation of formulas with class terms, which exists and is unique), `class_terms.ML` (putting a class term for a variable).
   `SetTheory/proof_lists.ML`: proofs as finite lists, for any inductive list of rules: what the rules prove is what occurs in
   such a list. `SetTheory/proof_lists_test.ML`: the statement for the stages, a small proof, and a list that is none.
+  `SetTheory/programs.ML`: a small programming language, coded as sets: what each instruction does, that a program has at most
+  one result, and a rule for proofs about programs that run themselves. `SetTheory/programs_test.ML`: the statements, a program
+  that swaps the parts of a pair, and one that never ends.
   `SetTheory/natural.ML`: the coded logic of Stage01, and tools for proofs about it.
   `SetTheory/hilbert.ML`: small proofs in the coded logics.
   `SetTheory/tools.ML`: small steps for the proofs in this folder.
