@@ -109,12 +109,13 @@ struct
        Formulas: Falsum, To (p, q): (p -> q), Atom i: the propositional letter i, Member (i, j): (i in j),
        Forall (i, p): (all i p). Truth, Neg, Con, Dis: the defined connectives "true", "not", "and", "or".
        Defined: a defined name without parameters. Named (d, l): the defined name d with the variables in the list l.
+       Abstract (i, p): the class term {i | p}. Within (s, t): (s in t) for terms s and t; use atom to build it.
        Lists: Nil, Cons (a, l): the list l with a in front.
        Each compound code is a node with a number and two parts; shape and unshape are the only table of them.
        From here on "code" is this one, not that of base_inference.ML. *)
     datatype code = Var of term | Falsum | Atom of term | To of code * code
       | Truth | Neg of code | Con of code * code | Dis of code * code
-      | Member of term * term | Forall of term * code | Nil | Cons of code * code | Defined | Named of term * code
+      | Member of term * term | Forall of term * code | Nil | Cons of code * code | Defined | Named of term * code | Abstract of term * code | Within of code * code
     fun Not p = To (p, Falsum)                (* (p -> _|_), without the connective Neg *)
     datatype shape = Name of term | Zero | Node of int * code * code
     fun shape u =
@@ -123,12 +124,13 @@ struct
       | Neg p => Node (2, p, Falsum) | Con (p, q) => Node (3, p, q) | Dis (p, q) => Node (4, p, q)
       | Atom i => Node (5, Var i, Falsum) | Forall (i, p) => Node (6, Var i, p) | Member (i, j) => Node (7, Var i, Var j)
       | Nil => Node (8, Falsum, Falsum) | Cons (a, l) => Node (9, a, l)
-      | Defined => Node (10, Falsum, Falsum) | Named (d, l) => Node (11, Var d, l)
+      | Defined => Node (10, Falsum, Falsum) | Named (d, l) => Node (11, Var d, l) | Abstract (i, p) => Node (12, Var i, p) | Within (s, t) => Node (7, s, t)
     fun code u = case shape u of Name t => t | Zero => empty | Node (n, a, b) => node (tag n) (code a) (code b)
+    fun atom (Var a, Var b) = Member (a, b) | atom (s, t) = Within (s, t)
     fun unshape (n, a, b) =
       case n of
         0 => To (a, b) | 1 => Truth | 2 => Neg a | 3 => Con (a, b) | 4 => Dis (a, b) | 5 => Atom (code a)
-      | 6 => Forall (code a, b) | 7 => Member (code a, code b) | 8 => Nil | 9 => Cons (a, b) | 10 => Defined | 11 => Named (code a, b) | _ => raise BASE "unshape"
+      | 6 => Forall (code a, b) | 7 => atom (a, b) | 8 => Nil | 9 => Cons (a, b) | 10 => Defined | 11 => Named (code a, b) | 12 => Abstract (code a, b) | _ => raise BASE "unshape"
     (* f t for each Var t *)
     fun replace f u = case shape u of Name t => f t | Zero => Falsum | Node (n, a, b) => unshape (n, replace f a, replace f b)
     fun map_code f = replace (Var o f)
@@ -205,7 +207,9 @@ struct
             val inside = mps (use_rule r name ps (names vars)) (List.map #2 parts)
             val th = step name (List.map #2 parts) (List.mapPartial #3 parts)
             val _ = if D.concl th = phi (List.map code args) then () else raise BASE ("induct: wrong step " ^ name)
-          in generalise vars (List.map #1 parts) (D.conjI inside th) end
+              val th = generalise vars (List.map #1 parts) (D.conjI inside th)
+              (* each case is a lemma of its own: so its proof does not carry the other cases along *)
+          in if List.all (List.null o free_names) (D.hyps th) then at (names outer) (lemma (generalise outer [] th)) else th end
       in mps (at (names outer) (D.assume hyp)) (List.map one (#rules r)) end
 
     (* ---- closed class terms as names: the proof search does not look into codes ---- *)
@@ -256,16 +260,30 @@ struct
     (* ---- sets: which names are sets follows from the facts ---- *)
     (* A relation with one argument and no parameter is a class of sets. *)
     fun sets_hyp m = all "x" (Imp (Meta (m, [v "x"]), set (v "x")))
+    (* A relation with several arguments, parameters included, holds only for sets: the n-th is one. *)
+    fun sets_hyp_at m arity n =
+      let val xs = List.tabulate (arity, fn i => "x" ^ Int.toString i)
+      in alls xs (Imp (Meta (m, names xs), set (v ("x" ^ Int.toString n)))) end
     fun name_set facts t =
       let
         fun try [] = raise BASE ("name_set: " ^ (case t of Free x => x | _ => "a term"))
           | try (th :: rest) =
+              if D.concl th = set t then th else
               case D.concl th of
                 In (s, _) => if s = t then set_by th else try rest
               | Meta (m, [s]) => if s = t then D.impE (D.allE t (D.assume (sets_hyp m))) th else try rest
+              | Meta (m, ss) =>
+                  let fun index _ [] = NONE | index n (s :: more) = if s = t then SOME n else index (n + 1) more
+                  in case index 0 ss of
+                       SOME n => D.impE (at ss (D.assume (sets_hyp_at m (List.length ss) n))) th | NONE => try rest end
               | _ => try rest
       in try facts end
-    fun code_is_a_set facts u = code_set (name_set facts) u
+    (* a fact about the code u itself is used first: then its parts need no proof *)
+    fun code_is_a_set facts u =
+      name_set facts (code u) handle BASE _ =>
+      (case shape u of
+         Name t => name_set facts t | Zero => empty_is_set
+       | Node (n, a, b) => mps (at [tag n, code a, code b] node_set) [tag_set n, code_is_a_set facts a, code_is_a_set facts b])
 
     (* ---- different codes ---- *)
     fun tags_differ n m th =     (* th: tag n = tag m, n <> m. Gives falsity *)

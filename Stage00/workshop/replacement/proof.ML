@@ -16,6 +16,7 @@ struct
       let val other = D.assume (neg goal)
       in D.raa goal (D.impE other (no (discharge c (fn h => D.impE other (yes h))))) end
   in
+    structure Deduction = Deduction
     (* ---- Lemma 1: i is free for i in every formula x, and x[i/i] is x ---- *)
     fun ff x = Meta ("Ff", [i, i, code x])
     fun su x = Meta ("Su", [i, i, code x, code x])
@@ -55,15 +56,17 @@ struct
 
     (* ---- the steps through -> and through a quantifier, from the assumptions in l; also for ../equality. Each is
             proved once, for names, because Lemma 2 uses it in both directions ---- *)
-    local
+    fun steps_in provable =                                  (* provable: Sq, or a relation with the same clauses *)
+    let
       open Hilbert
+      fun sq l x = holds provable [] [code l, code x]
       val (l, u, u2, x, x2, k) = (P "l", P "u", P "u2", P "x", P "x2", v "k")
       fun fm u = Meta ("Fm", [code u])
       fun from vars hs prove =
         let
           val hs = Meta ("Ls", [code l]) :: hs
           val facts = List.map D.assume hs
-        in lemma (generalise ("l" :: vars) hs (prove (find_fact facts) (logic_in [(l, hd facts)] Sq Fm facts))) end
+        in lemma (generalise ("l" :: vars) hs (prove (find_fact facts) (logic_in [(l, hd facts)] provable Fm facts))) end
       (* from (u2 -> u) and (x -> x2): ((u -> x) -> (u2 -> x2)) *)
       val through_implication = from ["u", "u2", "x", "x2"] [fm u, fm u2, fm x, fm x2, sq l (To (u2, u)), sq l (To (x, x2))]
         (fn _ => fn {lam, run, given, ...} =>
@@ -82,8 +85,7 @@ struct
             val not_in_every = mps (use_rule Nf "bound" [k] [code u]) [hk, fm u]
             val move = by_clause "quantified_implication" [k, code every, code u2] [hk, fm every, fm u2, not_in_every]
           in #2 (mp (To (Forall (k, f), To (every, Forall (k, u2))), move) (Forall (k, f), general)) end)
-    in
-      fun inside facts l =
+    in fn facts => fn l =>
         let
           val (ls, fm) = (form Ls facts l, form Fm facts)
           fun compose (u, u2, back) (x, x2, th) =
@@ -92,6 +94,7 @@ struct
             mps (at [code l, k, code u, code u2] through_quantifier) [ls, find_fact facts (mem k w), none, fm u, fm u2, th]
         in {compose = compose, quantified = quantified} end
     end
+    val inside = steps_in Sq
 
     (* ---- Lemma 2: if (a -> b) and (b -> a) are provable from l, and y is x with some a replaced by b, then
             (x -> y) and (y -> x) are provable from l ---- *)

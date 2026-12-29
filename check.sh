@@ -35,6 +35,7 @@ workshop check.sh deduction_propositional
 workshop check.sh deduction                                     # justifies Stage01
 workshop check.sh replacement                                   # justifies Stage02
 workshop check.sh equality                                      # justifies Stage03
+workshop check.sh class_terms                                   # for the next kernel, Stage04
 workshop check.sh definition                                    # justifies define, without parameters
 workshop check.sh definition_parameters                         # justifies define, with parameters
 echo CHECK_PASSED

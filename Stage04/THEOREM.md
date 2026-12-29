@@ -1,8 +1,8 @@
 # Stage04: class terms can be added safely
 
-**State:** the translation is a program (`to_stage03.ML`), and this page has the proof on paper. The theorem is not coded yet,
-so by the rules in `../STEPS.txt` there is no kernel of Stage04. Proofs with class terms can be written now: the program
-turns them into theorems of the kernel of Stage03.
+**State:** the translation is a program (`to_stage03.ML`), and the theorem is proved inside Stage00
+(`../Stage00/workshop/class_terms`). By the rules in `../STEPS.txt` the kernel is next. Proofs with class terms can be written
+now: the program turns them into theorems of the kernel of Stage03.
 
 ## Two systems
 
@@ -60,14 +60,34 @@ The theorem follows by induction over the proof in Stage04.
 
 The proof in Stage03 grows with φ, so class terms are a stage and no derived rule of fixed length.
 
+## The theorem inside Stage00
+
+The folder `../Stage00/workshop/class_terms` has the coded definitions (`logic.ML`), derived rules of the coded Stage03
+(`rules.ML`), the proof (`proof.ML`) and small tests of the definitions (`examples.ML`). The theorems, for coded formulas:
+
+- `translation_exists`: every formula and every term has a translation.
+- `stage04_to_stage03`: if `Γ ⊢ φ` in Stage04, then `Γ* ⊢ φ*` in Stage03, for all translations `Γ*` and `φ*`.
+- `nothing_new`: if Stage04 proves φ without assumptions and φ has no class terms, then Stage03 proves φ.
+
+Three things differ from the text above. They make the coded proof shorter:
+
+- *The translation treats all atoms alike.* `(s ∈ t)` becomes `(∃a (a is s ∧ (∃b (b is t ∧ (a ∈ b)))))`, also if s or t is a
+  variable. "a is x" is `(a = x)`, and "a is `{x | φ}`" is `D(a)`. So φ* is only equivalent to φ if φ has no class terms,
+  and `nothing_new` uses this equivalence.
+- *The law of class terms is `((x ∈ {x | φ}) ↔ (x is a set and φ))`.* The law for a term t follows with "for all x" and the first rule
+  of Stage04.
+- *New variables:* four fixed variables of Stage03, which no formula of Stage04 has.
+
+The theorems have these conditions about the codes, besides those of the coded Stage03. The kernel of Stage04 must satisfy them:
+
+- The variables of Stage04 are variables of Stage03, and at least four variables of Stage03 are not among them.
+- No variable is the code of a class term.
+- Stage01 proves `(∃c D(c))` for every formula: this is the scheme of comprehension.
+
 ## What is missing
 
-1. The coded theorem. Terms and formulas are defined together, so there are two new kinds of codes, and "free", FFI and
-   substitution must be defined for both.
-2. The kernel. It needs one decision: where the class terms are added.
-   - *A language of its own* (as `language.ML` now): the kernels of Stage00 to Stage03 stay as they are. But the derived rules
-     (`../Stage01/derived.ML`, `../Stage03/equality.ML`) work with the old formulas, so they must be written again or made general.
-   - *Class terms in `Language` of Stage00*: everything is written once. But the trusted language of the first stages then
-     has a feature that they do not have and must refuse.
-3. Names for terms: `∅`, `{a, b}`, `f(x)`. A function that builds the term is enough at first; a symbol in the language needs its
+1. The kernel, with a language of its own, as `language.ML` has it now. So the kernels of Stage00 to Stage03 stay as they are, and
+   the first stages refuse class terms. The price: the derived rules (`../Stage01/derived.ML`, `../Stage03/equality.ML`) work with
+   the old formulas, so they must be written again or made general. The other way was class terms in `Language` of Stage00.
+2. Names for terms: `∅`, `{a, b}`, `f(x)`. A function that builds the term is enough at first; a symbol in the language needs its
    own theorem.

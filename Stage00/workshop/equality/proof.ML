@@ -11,6 +11,8 @@ struct
     fun sq l x = Meta ("Sq", [code l, code x])
     fun turned th = (* a <> b. Gives b <> a *)
       case D.concl th of Imp (Eq (a, b), Bot) => discharge (eq b a) (fn h => D.impE th (sym h)) | _ => raise BASE "turned"
+  in
+    structure Replacement = Replacement
     val E = same k (i, j)
     val given = [mem i w, mem j w, mem k w, differ k i, differ k j]
     val (x', e, u, x, y) = (P "x'", P "e", P "u", P "x", P "y")
@@ -83,7 +85,7 @@ struct
         val h = discharge (eq k n) (fn same => D.impE other (rewrite "m!" (not_free (v "m!") E) same bound))
       in lemma (generalise ["i", "j", "k", "n"] hs
            (D.raa goal (D.impE other (mps (use_rule Nf "forall" [n] [k, code body]) [hn, hk, fb, free_nowhere h body])))) end
-  in
+
     (* what Lemmas 1 and 2 say about the assumption e and the variable c, with the atom f *)
     fun exchange_in f e = conj (sq (only e) (To (f i, f j))) (sq (only e) (To (f j, f i)))
     fun element c n = Member (c, n)
