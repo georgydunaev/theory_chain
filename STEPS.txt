@@ -180,6 +180,7 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
 
 3.1  Pairs, relations, functions
      Needs:   2.7 to 2.10 for comfort.
+     Note:    done: SetTheory/relations.ML, the first proofs that are written in Stage04 and not in BASE.
      Helps:   everything below.
 
 3.2  Inductive definitions
@@ -250,6 +251,7 @@ Then:
   2.8  equality: a definition, no new kernel
   2.9  law of Leibniz: Stage03
   2.10 class terms: Stage04
+  3.1  pairs, relations, functions: SetTheory/relations.ML, in Stage04. Next: 3.2
 
 Not needed for this path, can be done at any time: 1.4, 1.6, 1.7, 2.6, 2.11, 2.12.
 

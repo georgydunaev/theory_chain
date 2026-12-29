@@ -143,12 +143,13 @@ struct
   end
 end;
 
-(* the derived rules for "or" and "exists", and names for terms *)
+(* propositional steps, the derived rules for "or" and "exists", and names for terms *)
 functor NamesOfTerms (structure Before : STAGE03 structure C : STAGE04 where type stage03 = Before.theorem
                       val translated : C.theorem -> bool) =
 struct
   structure N = NamedTerms (structure Before = Before structure S = C val definitions = [part_definition])
   structure Rules = TermRules (C)
+  structure T = Tautologies (C)
   local
     open Terms C Names Rules
     val [a, b, x, y, z] = List.map Variable ["a", "b", "x", "y", "z"]
@@ -165,6 +166,10 @@ struct
       in
         test "(p or q) gives (q or p)" (is [Or (p, q)] (Or (q, p))
           (or_elim (assume (Or (p, q))) (turned (p, q)) (discharge q (or_left (assume q) p))));
+        test "a propositional step" (is [Implies (p, q), Or (p, Not (Set a))] (Implies (Set a, And (q, p)))
+          (T.by [assume (Implies (p, q)), assume (Or (p, Not (Set a)))] (Implies (Set a, And (q, p)))));
+        test "a tautology" (is [] (Implies (Implies (Implies (p, q), p), p)) (T.by [] (Implies (Implies (Implies (p, q), p), p))));
+        fails "a formula that does not follow" (fn () => T.by [assume (Implies (p, q))] p);
         test "exists, with a class term" (is [] (Implies (p, Exists ("x", In (x, a)))) (discharge p (exists_intro (t, "x", In (x, a)) (assume p))));
         test "take such an x" (is [Exists ("x", And (In (x, t), p))] p (exists_elim (assume (Exists ("x", And (In (x, t), p)))) (and_right (assume (And (In (x, t), p))))));
         fails "take such an x, with x in the result" (fn () => exists_elim (assume (Exists ("x", In (x, t)))) (assume (In (x, t))));
@@ -180,8 +185,8 @@ struct
         test "(a, t) is a set" (is [] (sets (a, t) (Set (Ordered (a, t)))) (N.ordered_is_set (a, t)));
         test "f(a) = b" (let
             val f = Variable "f"
-            val pair = In (Ordered (a, Variable "v0"), f)
-            val (one, two) = (In (Ordered (a, b), f), Forall ("v0", Implies (pair, Equal (Variable "v0", b))))
+            val pair = And (Set (Variable "v0"), In (Ordered (a, Variable "v0"), f))
+            val (one, two) = (And (Set b, In (Ordered (a, b), f)), Forall ("v0", Implies (pair, Equal (Variable "v0", b))))
           in is [one, two] (Equal (Value (f, a), b)) (N.the_only (b, "v0", pair) (assume one) (assume two)) end);
         fails "the only y that contains y" (fn () => N.the_only (y, "y", In (y, a)) (assume (In (y, a))) (assume (Forall ("y", Implies (In (y, a), Equal (y, y))))));
         fails "the only y without the second premise" (fn () => N.the_only (b, "y", In (y, a)) (assume (In (b, a))) (assume (In (b, a))))

@@ -19,9 +19,9 @@ struct
     fun Difference (s, t) = class [s, t] (fn x => And (In (x, s), Not (In (x, t))))
     (* the only class y with p, if there is exactly one: {z | (exists y (p and (z in y)))} *)
     fun The (y, p) = class [Class (y, p)] (fn z => Exists (y, And (p, In (z, Variable y))))
-    (* f(t): the only y with ((t, y) in f) *)
+    (* f(t): the only set y with ((t, y) in f). Without "set" there may be many: for all y that are not sets, (t, y) is (t, t) *)
     fun Value (f, t) =
-      let val y = L.other_than (variables_of_term f @ variables_of_term t) in The (y, In (Ordered (t, Variable y), f)) end
+      let val y = L.other_than (variables_of_term f @ variables_of_term t) in The (y, And (Set (Variable y), In (Ordered (t, Variable y), f))) end
   end
 end;
 
