@@ -263,7 +263,9 @@ Then:
   SetTheory/quantifiers.ML. 2.2 in Stage04, where each proved formula has its own list of assumptions:
   SetTheory/sequents.ML. 2.5 in Stage04, replacement: SetTheory/replacement.ML. 2.9 in Stage04, the law of Leibniz:
   SetTheory/leibniz.ML. 2.10 in Stage04, class terms: the definitions are in
-  SetTheory/expressions.ML; the theorem is next
+  SetTheory/expressions.ML, the theorem is in SetTheory/nothing_new.ML. So each formula without class terms that Stage04
+  proves is a theorem of Stage01, if extensionality and comprehension are, and the coded theorems of 2.2, 2.5, 2.9 and 2.10
+  no longer need BASE
 
 Not needed for this path, can be done at any time: 1.4, 1.6, 1.7, 2.6, 2.11, 2.12.
 

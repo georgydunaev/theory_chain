@@ -19,11 +19,13 @@ struct
     fun differ (s, t) = Not (Equal (s, t))
   in
     val (F, T) = (Bottom, Nil)
-    (* codes of (p and q), (exists i p), "i is a set" with the bound variable k, and ((i in {i | p}) iff (i is a set and p)) *)
+    (* codes of (p and q), (exists i p), and "i is a set" with the bound variable k *)
     fun Conj (p, q) = Negation (To (p, Negation q))
     fun Some (i, p) = Negation (All (i, Negation p))
     fun IsSet k i = Some (k, Member (i, k))
-    fun ClassLaw (k, i, p) = Both (Member (i, Abstract (i, p)), Conj (IsSet k i, p))
+    (* ((i in {i | p}) iff (i is a set and p)) is Both (a, c), if a, b and c are as follows. This code, written with i, k and p only, is
+       a term with 1.7 million signs, so the parts have names *)
+    fun class_law_parts (k, i, p) (a, b, c) = [Equal (a, Member (i, Abstract (i, p))), Equal (b, IsSet k i), Equal (c, Conj (b, p))]
 
     (* (kind, x): x is an expression of this kind *)
     fun expression_clauses u =
@@ -76,7 +78,8 @@ struct
           axiom ["p"] (ins f4 [p]) (To (Negation (Negation p), p)),
           axiom ["a", "i", "p", "q"] [In (Fivefold (a, i, F, p, q), sx)] (To (All (i, p), q)),
           axiom ["i", "p", "q"] (ins u [i] @ ins f4 [q] @ [In (Triple (i, F, p), nx)]) (To (All (i, To (p, q)), To (p, All (i, q)))),
-          axiom ["i", "k", "p"] (ins u [i, k] @ [differ (k, i)] @ ins f4 [p]) (ClassLaw (k, i, p)),
+          axiom ["i", "k", "p", "a", "b", "c"] (ins u [i, k] @ [differ (k, i)] @ ins f4 [p] @ [Set a, Set b, Set (v "c")] @
+            class_law_parts (k, i, p) (a, b, v "c")) (Both (a, v "c")),
           axiom ["p"] [In (Ordered (p, l), oc)] p,
           clause ["l", "p", "q"] [] [Ordered (l, p), Ordered (l, To (p, q))] (Ordered (l, q)),
           clause ["l", "i", "p"] (ins u [i] @ [absent_in_all (f4, oc, nx) (i, l)]) [Ordered (l, p)] (Ordered (l, All (i, p))),

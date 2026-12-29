@@ -65,8 +65,12 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   `SetTheory/replacement_test.ML`: the statements, and cases in which the definitions must hold or must fail.
   `SetTheory/leibniz.ML`: the theorem that justifies Stage03: its theorems are theorems of Stage02, if extensionality is
   provable. `SetTheory/leibniz_test.ML`: the statements, and cases in which the definitions must hold or must fail.
-  `SetTheory/expressions.ML`: codes of formulas with class terms, and the coded rules of Stage04; the theorem that
-  justifies Stage04 is not there yet. `SetTheory/expressions_test.ML`: cases in which the definitions must hold or must fail.
+  `SetTheory/expressions.ML`: codes of formulas with class terms, and the coded rules of Stage04.
+  `SetTheory/expressions_test.ML`: cases in which the definitions must hold or must fail.
+  `SetTheory/nothing_new.ML`: the theorem that justifies Stage04: each formula without class terms that it proves is a theorem
+  of Stage01, if extensionality and comprehension are provable. `SetTheory/nothing_new_test.ML`: the statement. The steps before
+  it: `class_laws.ML` and `atom_laws.ML` (laws of Stage01 for the formulas that say "n is {i | p}"), `translation.ML` (the
+  translation of formulas with class terms, which exists and is unique), `class_terms.ML` (putting a class term for a variable).
   `SetTheory/natural.ML`: the coded logic of Stage01, and tools for proofs about it.
   `SetTheory/hilbert.ML`: small proofs in the coded logics.
   `SetTheory/tools.ML`: small steps for the proofs in this folder.
@@ -76,7 +80,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 ## Check
 
     ./check.sh             # everything; stops at the first failure, with a status other than 0
-    ./check.sh kernels     # only the tests of the kernels and SetTheory: less than a minute
+    ./check.sh kernels     # only the tests of the kernels and SetTheory, without nothing_new.ML: up to 2 minutes
+    ./check.sh all_kernels # these tests with SetTheory/nothing_new.ML: 5 minutes
 
 One theorem, in one folder of the workshop (`cd Stage00/workshop`):
 

@@ -1,7 +1,8 @@
 # Stage04: class terms can be added safely
 
 **State:** the kernel is `kernel.ML`, with the language of `language.ML`. The theorem that justifies it is proved inside Stage00
-(`../Stage00/workshop/class_terms`). `to_stage03.ML` turns each proof in Stage04 into a theorem of the kernel of Stage03.
+(`../Stage00/workshop/class_terms`), and in Stage04 without BASE (`../SetTheory/nothing_new.ML`). `to_stage03.ML` turns each proof
+in Stage04 into a theorem of the kernel of Stage03.
 
 ## Two systems
 
