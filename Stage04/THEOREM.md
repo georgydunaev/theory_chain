@@ -93,15 +93,26 @@ The theorems have these conditions about the codes, besides those of the coded S
 - It takes only theorems of Stage03 without assumptions.
 - *Defined names:* the coded logic has none, as in the stages before. The kernel allows class terms as their parameters. The
   theorem says nothing about this case by itself; the proof on paper treats `d(s, t)` like any other atom, and `to_stage03.ML`
-  translates such proofs, if it gets the definition of d.
+  translates such proofs, if it gets the definition of d. This also concerns `(s = t)` for class terms, since `=` is a defined
+  name.
 
 The language is a decision that can still be changed: Stage04 has *a language of its own*, so the kernels of Stage00 to Stage03
 stay as they are, and the first stages refuse class terms. The price is below, in point 1. The other way was class terms in
 `Language` of Stage00: everything is written once, but the first stages have a feature that they must refuse.
 
+## Replacement and equality
+
+`equality.ML` has the rules for `=` between terms, and replacement: from theorems `(s = t)` and `(φ ↔ ψ)` it proves
+`(χ ↔ χ')`, where χ' is χ with some of these terms and formulas replaced, also inside class terms. They are derived rules, so
+nothing new must be trusted, and Stage04 needs no further theorem:
+
+- For an atom, the law of Leibniz is proved in Stage03 for new variables, and then terms are put for these variables.
+- `{x | φ} = {x | ψ}` follows from `(∀x (φ ↔ ψ))` by the law of class terms, since both classes have the same elements.
+- A premise used inside `∀x` or `{x | ...}` must not have x free in its assumptions. The kernel checks this at each generalisation.
+
 ## What is missing
 
-1. Replacement of equivalent formulas and the law of Leibniz for formulas with class terms. The programs for the old formulas
-   (`../Stage01/derived.ML`, `../Stage03/equality.ML`) must be written again or made general. `rules.ML` has the first rules.
+1. The derived rules for `or` and `exists` for formulas with class terms. The programs for the old formulas
+   (`../Stage01/derived.ML`) must be written again or made general. `rules.ML` has `and`, and the elements of a class term.
 2. Names for terms: `∅`, `{a, b}`, `f(x)`. A function that builds the term is enough at first; a symbol in the language needs its
    own theorem.
