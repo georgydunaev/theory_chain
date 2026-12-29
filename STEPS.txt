@@ -158,7 +158,7 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
               Stage04/THEOREM.md, for class terms.
      Needs:   2.3, 2.5, 2.8, 2.9; for function symbols also "there is exactly one".
      Note:    done for class terms: Stage04/kernel.ML, justified by Stage00/workshop/class_terms. Its rules are those of
-              Stage01; replacement and the law of Leibniz are not rules for formulas with class terms yet. Also missing:
+              Stage01; replacement and the rules for "=" are derived rules, in Stage04/equality.ML. Missing:
               names for terms (the empty class, {a, b}, f(x)).
      Helps:   ordinary mathematical notation.
 
@@ -248,7 +248,7 @@ Then:
   2.7  defined predicate symbols, first without parameters, then with them
   2.8  equality: a definition, no new kernel
   2.9  law of Leibniz: Stage03
-  2.10 class terms: Stage04. Next: derived rules for formulas with class terms, and names for terms
+  2.10 class terms: Stage04. Next: names for terms, and the derived rules for "or" and "exists"
 
 Not needed for this path, can be done at any time: 1.4, 1.6, 1.7, 2.6, 2.11, 2.12.
 

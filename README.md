@@ -41,6 +41,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 - `Stage04/kernel.ML`: the kernel of Stage04: the rules of Stage01 for these formulas, instantiation with a term, and the law of
   class terms. This file, `language.ML` and the kernels of Stage00 to Stage03 must be trusted. `Stage04/kernel_test.ML`: its tests.
 - `Stage04/rules.ML`: derived rules, for example for the elements of a class term. Need not be trusted.
+- `Stage04/equality.ML`: the rules for `=` between terms, and replacement of equal terms and equivalent formulas, also inside
+  class terms. Need not be trusted.
 - `Stage04/to_stage03.ML`: proofs with class terms, turned into proofs in Stage03.
 - `Stage00_equality_first_stopped/`: earlier work on a first theorem about `=`, with its own copy of the tools.
 

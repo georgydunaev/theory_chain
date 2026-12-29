@@ -1,6 +1,6 @@
 (* theory_chain/Stage04/kernel_test.ML: right steps that must succeed and wrong steps that must fail, in the kernel of
    Stage04 and in the translations to Stage03, Stage02 and Stage00. Load after ../Stage03/kernel_test.ML, kernel.ML,
-   rules.ML and to_stage03.ML. *)
+   rules.ML, equality.ML and to_stage03.ML. *)
 (* reflexive: (x = x) for the variable a, in the stage before. translated: the result of the translation is right *)
 functor TermProofs (structure C : STAGE04 val reflexive : C.stage03 val assumed : C.stage03 val translated : C.theorem -> bool) =
 struct
@@ -78,25 +78,86 @@ struct
       end
   end
 end;
+
+(* replacement and the rules for "=" *)
+functor ReplacedTerms (structure Before : STAGE03 structure C : STAGE04 where type stage03 = Before.theorem
+                       val translated : C.theorem -> bool) =
+struct
+  structure Q = TermEquality (structure Before = Before structure S = C val definitions = [part_definition])
+  structure Rules = TermRules (C)
+  local
+    open Terms C
+    val [a, b, x, y, z] = List.map Variable ["a", "b", "x", "y", "z"]
+    fun is g f th = List.all (fn p => List.exists (fn q => q = p) g) (assumptions th) andalso statement th = f andalso translated th
+    fun part (s, t) = Defined ("part", [s, t])
+    val (p, q) = (In (x, a), Not (Not (In (x, a))))
+    (* (p iff q), without assumptions *)
+    val premise = Rules.and_intro (discharge p (discharge (Not p) (modus_ponens (assume p) (assume (Not p))))) (double_negation p)
+    val (s, t, r) = (Class ("x", p), Class ("x", q), Class ("z", In (z, b)))
+    val (st, tr) = (Equal (s, t), Equal (t, r))
+    fun same k (s, t) = Forall (k, Iff (In (Variable k, s), In (Variable k, t)))
+  in
+    fun rules system =
+      let
+        fun test name ok = check (system ^ ": " ^ name) ok
+        fun fails name f = test (name ^ " is refused") (refused f)
+        fun replaced name premises g (p, p') = test ("replacement " ^ name) (is g (Iff (p, p')) (Q.equivalent premises (p, p')))
+        val xy = assume (Equal (x, y))
+      in
+        test "t = t" (is [] (Equal (t, t)) (Q.reflexive t));
+        test "from s = t: t = s" (is [st] (Equal (t, s)) (Q.symmetric (assume st)));
+        test "transitive" (is [st, tr] (Equal (s, r)) (Q.transitive (assume st) (assume tr)));
+        test "equal classes have the same elements" (is [st] (same "x" (s, t)) (Q.elements "x" (assume st)));
+        test "classes with the same elements are equal" (is [same "x" (s, r)] (Equal (s, r)) (Q.from_elements (assume (same "x" (s, r)))));
+        test "equivalent conditions give equal classes" (is [] st (Q.equal [premise] (s, t)));
+        test "another bound variable of a class term" (is [] (Equal (s, Class ("y", In (y, a)))) (Q.renamed_class "y" ("x", p)));
+        replaced "of a formula, under a quantifier and in a class term" [premise] []
+          (Forall ("x", Implies (p, In (s, b))), Forall ("x", Implies (q, In (t, b))));
+        replaced "of one occurrence of two" [premise] [] (Implies (p, p), Implies (p, q));
+        replaced "of a term, on both sides of an atom" [assume st] [st] (In (s, s), In (t, t));
+        replaced "in the other direction" [assume st] [st] (In (t, a), In (s, a));
+        replaced "in a defined name" [assume st] [st] (part (s, s), part (t, s));
+        replaced "in an equality" [assume st, assume tr] [st, tr] (Equal (s, t), Equal (t, r));
+        replaced "of a variable, in a class term" [xy] [Equal (x, y)] (In (a, Class ("z", In (z, x))), In (a, Class ("z", In (z, y))));
+        replaced "of a variable by a term, with v0 as a bound variable" [assume (Equal (x, t))] [Equal (x, t)]
+          (Forall ("v0", In (Variable "v0", x)), Forall ("v0", In (Variable "v0", t)));
+        test "a formula and an equality" (is [st, In (s, b)] (In (t, b)) (Q.replace [assume st] (assume (In (s, b))) (In (t, b))));
+        fails "replacement under a quantifier that binds a variable of the assumption" (fn () => Q.equivalent [xy] (Forall ("y", In (x, y)), Forall ("y", In (y, y))));
+        fails "... in a class term" (fn () => Q.equal [xy] (Class ("y", In (x, y)), Class ("y", In (y, y))));
+        fails "replacement without a premise" (fn () => Q.equivalent [] (In (s, b), In (r, b)));
+        fails "replacement in a name without its definition" (fn () => Q.equivalent [assume st] (Defined ("other", [s]), Defined ("other", [t])));
+        fails "another name" (fn () => Q.equivalent [assume st] (part (s, a), Equal (t, a)));
+        fails "elements, with a variable that is free in the term" (fn () => Q.elements "a" (assume st));
+        fails "from_elements, with a variable that is free in the term" (fn () => Q.from_elements (assume (same "a" (s, r))));
+        fails "a new bound variable that is free in the class term" (fn () => Q.renamed_class "a" ("x", p));
+        fails "transitive with another term in the middle" (fn () => Q.transitive (assume st) (assume st))
+      end
+  end
+end;
 structure InStage04 = TermProofs (structure C = Stage04
   structure E = EqualityRules (structure S = Stage03 val definitions = [])
   val reflexive = E.reflexive "a"
   val assumed = Stage03.assume (Language.In ("a", "a"))
   fun translated _ = true);
+structure ReplacedInStage04 = ReplacedTerms (structure Before = Stage03 structure C = Stage04 fun translated _ = true);
 functor Translated (S : STAGE03) =
 struct
   structure C = ClassTerms (structure S = S val definitions = [part_definition])
   structure E = EqualityRules (structure S = S val definitions = [])
+  fun right_formula th = S.statement (C.result th) = Translation.translation (C.statement th)
+  structure Replaced = ReplacedTerms (structure Before = S structure C = C val translated = right_formula)
   structure Proofs = TermProofs (structure C = C
     val reflexive = E.reflexive "a"
     val assumed = S.assume (Language.In ("a", "a"))
-    fun translated th = List.null (S.assumptions (C.result th)) andalso S.statement (C.result th) = Translation.translation (C.statement th))
+    fun translated th = List.null (S.assumptions (C.result th)) andalso right_formula th)
 end;
 structure TermsInStage03 = Translated (Stage03);
 structure TermsInStage02 = Translated (To02);
 val _ = InStage04.rules "Stage04";
 val _ = TermsInStage03.Proofs.rules "Stage04, translation to Stage03";
 val _ = TermsInStage02.Proofs.rules "Stage04, translation to Stage02";
+val _ = ReplacedInStage04.rules "Stage04, =";
+val _ = TermsInStage03.Replaced.rules "Stage04, =, translation to Stage03";
 (* down to the kernel of Stage00: only small proofs, since each stage makes them longer *)
 structure TermsInStage00 = ClassTerms (structure S = To00' val definitions = []);
 val _ =
