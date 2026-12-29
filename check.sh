@@ -58,6 +58,9 @@ set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML 
 jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML proof_lists.ML programs.ML checker.ML checker_test.ML &
 jobs="$jobs $!"
+set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML proof_lists.ML programs.ML \
+  checker.ML stage01_checker.ML stage01_checker_test.ML &
+jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   class_laws.ML atom_laws.ML translation.ML class_terms.ML nothing_new.ML nothing_new_test.ML &
 jobs="$jobs $!"

@@ -72,16 +72,23 @@ struct
   fun is p th = Q.replace [] th p
   val v = Variable
   fun is_number i = In (kind_number i, NumberNames.Numbers)
-  fun number_in 0 = M.zero_is_number
-    | number_in i = use (number_in (i - 1)) (at [kind_number (i - 1)] M.after_is_number (Implies (is_number (i - 1), is_number i)))
+  (* the theorems that were made before are kept, so each number needs one step *)
+  fun kept find make i =
+    case List.find (fn (j, _) => j = i) (!find) of
+      SOME (_, th) => th | NONE => let val th = make i in find := (i, th) :: !find; th end
+  val (numbers_kept, less_kept) = (ref [] : (int * theorem) list ref, ref [] : ((int * int) * theorem) list ref)
+  fun number_in i = kept numbers_kept number_in' i
+  and number_in' 0 = M.zero_is_number
+    | number_in' i = use (number_in (i - 1)) (at [kind_number (i - 1)] M.after_is_number (Implies (is_number (i - 1), is_number i)))
   fun number_set i = N.element_is_set (number_in i)
   fun not_equal (i, j) = Not (Equal (kind_number i, kind_number j))
   (* the numbers i < j are different *)
-  fun less (0, j) =
+  fun less ij = kept less_kept less' ij
+  and less' (0, j) =
         let val e = Equal (kind_number 0, kind_number j)
             val not_zero = at [kind_number (j - 1)] M.after_is_not_zero (Implies (is_number (j - 1), not_equal (j, 0)))
         in by [discharge e (Q.symmetric (assume e)), not_zero, number_in (j - 1)] (not_equal (0, j)) end
-    | less (i, j) =
+    | less' (i, j) =
         by [at [kind_number (i - 1), kind_number (j - 1)] M.after_injective (chain [is_number (i - 1), is_number (j - 1),
               Equal (kind_number i, kind_number j)] (Equal (kind_number (i - 1), kind_number (j - 1)))),
             number_in (i - 1), number_in (j - 1), less (i - 1, j - 1)] (not_equal (i, j))
