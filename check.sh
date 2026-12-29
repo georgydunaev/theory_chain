@@ -21,7 +21,7 @@ kernel_test Stage03 ../Stage00/kernel.ML ../Stage01/kernel.ML ../Stage01/to_stag
 kernel_test Stage04 ../Stage00/kernel.ML ../Stage01/kernel.ML ../Stage01/to_stage00.ML ../Stage01/kernel_test.ML \
   ../Stage01/derived.ML ../Stage02/kernel.ML ../Stage02/to_stage01.ML ../Stage01/derived_test.ML ../Stage02/kernel_test.ML \
   ../Stage03/kernel.ML ../Stage03/to_stage02.ML ../Stage03/equality.ML ../Stage03/kernel_test.ML \
-  language.ML to_stage03.ML class_terms_test.ML     # Stage04 has no kernel yet: only the program
+  language.ML kernel.ML rules.ML to_stage03.ML kernel_test.ML
 [ "$1" = kernels ] && exit 0
 workshop() {       # COMMAND of Stage00/workshop, with its arguments
   echo "@@$*"
@@ -35,7 +35,7 @@ workshop check.sh deduction_propositional
 workshop check.sh deduction                                     # justifies Stage01
 workshop check.sh replacement                                   # justifies Stage02
 workshop check.sh equality                                      # justifies Stage03
-workshop check.sh class_terms                                   # for the next kernel, Stage04
+workshop check.sh class_terms                                   # justifies Stage04
 workshop check.sh definition                                    # justifies define, without parameters
 workshop check.sh definition_parameters                         # justifies define, with parameters
 echo CHECK_PASSED

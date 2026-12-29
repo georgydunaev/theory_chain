@@ -1,30 +1,49 @@
-(* theory_chain/Stage04/to_stage03.ML: proofs with class terms as proofs in Stage03. Load after language.ML and
-   ../Stage03/equality.ML. Untrusted: the result is a theorem of the kernel S.
+(* theory_chain/Stage04/to_stage03.ML: proofs with class terms as proofs in Stage03. Load after kernel.ML and
+   ../Stage03/equality.ML. Untrusted: the result is a theorem of the kernel S. *)
 
-   ClassTerms has the rules of Stage01 for the formulas of language.ML, instantiation with a term, and the law of class
-   terms. Here a theorem is a list of assumptions, a formula, and a theorem of S: their translation. The proof follows
-   THEOREM.md. definitions: the theorems of Kernel.define for the names that get class terms as parameters. *)
-functor ClassTerms (structure S : STAGE03 val definitions : Kernel.theorem list) :
-sig
-  type theorem
-  val assumptions : theorem -> Terms.formula list
-  val statement : theorem -> Terms.formula
-  val result : theorem -> S.theorem                              (* the translation *)
-
-  val stage03 : S.theorem -> theorem                             (* a theorem without class terms *)
-  val assume : Terms.formula -> theorem
-  val discharge : Terms.formula -> theorem -> theorem
-  val modus_ponens : theorem -> theorem -> theorem               (* from p and (p -> q): q *)
-  val generalisation : Terms.variable -> theorem -> theorem
-  val double_negation : Terms.formula -> theorem                 (* ((not (not p)) -> p) *)
-  (* from (all x p): p[t/x], if the term t is free for x in p *)
-  val all_elim : Terms.term -> theorem -> theorem
-  (* (t, x, p), if t is free for x in p. Without assumptions, for the class {x | p}:
-     ((t in {x | p}) -> (t is a set)), ((t in {x | p}) -> p[t/x]), ((t is a set) -> (p[t/x] -> (t in {x | p}))) *)
-  val membership : Terms.term * Terms.variable * Terms.formula -> {set : theorem, condition : theorem, back : theorem}
-end =
+(* the formulas of Stage04 as formulas without class terms *)
+structure Translation =
 struct
   open Terms
+  (* the class c is {x | p}: (all x ((x in c) iff ((x is a set) and p))), where p is a formula without class terms *)
+  fun is_set x = L.Exists ("#", L.In (x, "#"))
+  fun is_class (c, x, p) = L.Forall (x, L.Iff (L.In (x, c), L.And (is_set x, p)))
+  fun place n = "#" ^ Int.toString n
+
+  (* An atom with class terms: "there is a class #1 that is the first term, and ... #1 ...", and so on for the other terms.
+     The n-th argument always gets the name #n, so the translation does not depend on the names of the variables.
+     atom: from the variables to the atom; vs: the variables of the arguments before ts, in reverse. *)
+  fun arguments atom ts vs =
+    case ts of
+      [] => atom (List.rev vs)
+    | Variable x :: ts => arguments atom ts (x :: vs)
+    | Class (x, p) :: ts =>
+        let val c = place (List.length vs + 1)
+        in L.Exists (c, L.And (is_class (c, user x, translation p), arguments atom ts (c :: vs))) end
+  and translation p =
+    let fun checked t = (case t of Variable x => ignore (user x) | _ => (); t) in
+      case p of
+        False => L.False
+      | In (s, t) => arguments member [checked s, checked t] []
+      | Implies (p, q) => L.Implies (translation p, translation q)
+      | Forall (x, p) => L.Forall (user x, translation p)
+      | Defined (d, ts) => arguments (fn vs => L.Defined (d, vs)) (List.map checked ts) []
+    end
+  and member [a, b] = L.In (a, b)
+    | member _ = raise Fail "member"
+end;
+
+(* ClassTerms has the rules of Stage04. Here a theorem is a list of assumptions, a formula, and a theorem of S: their
+   translation. The proof follows THEOREM.md. definitions: the theorems of Kernel.define for the names that get class
+   terms as parameters. *)
+functor ClassTerms (structure S : STAGE03 val definitions : Kernel.theorem list) :
+sig
+  include STAGE04 where type stage03 = S.theorem
+  val result : theorem -> S.theorem                              (* the translation *)
+end =
+struct
+  open Translation
+  type stage03 = S.theorem
   structure R = Derived (S)
   structure E = EqualityRules (structure S = S val definitions = definitions)
   structure Steps = Steps (S)
@@ -44,7 +63,8 @@ struct
   fun join g h = g @ List.filter (fn q => not (List.exists (fn p => p = q) g)) h
 
   (* ---- the rules of Stage01 ---- *)
-  fun stage03 th = theorem (List.map plain (S.assumptions th)) (plain (S.statement th)) th
+  fun stage03 th =
+    if List.null (S.assumptions th) then theorem [] (plain (S.statement th)) th else raise Fail "stage03: the theorem has assumptions"
   fun assume p = theorem [p] p (S.assume (translation p))
   fun discharge p a = theorem (List.filter (fn q => q <> p) (assumptions a)) (Implies (p, statement a)) (S.discharge (translation p) (result a))
   fun modus_ponens a f =
@@ -156,31 +176,28 @@ struct
                in use (result a) (S.discharge (S.statement every) (R.exists_elim (class_exists (c, y, q)) th)) end)
     | _ => raise Fail "all_elim: not a formula (all x p)"
 
-  (* ---- the law of class terms: first for a new variable u, then for the term t ---- *)
-  fun membership (t, x, p) =
+  fun instantiation (t, x, p) = let val h = Forall (x, p) in discharge h (all_elim t (assume h)) end
+
+  (* ---- the law of class terms ---- *)
+  fun class_term (k, x, p) =
     let
-      val _ = if free_for (t, x, p) then () else raise Fail "membership: the term is not free for the variable"
-      val v = L.other_than (variables_of_term t)                              (* the bound variable of Set t *)
-      val u = L.other_than (v :: x :: variables p @ variables_of_term t)
-      val (class, q) = (Class (x, p), translation p)
-      val (inside, set, at_u) = (In (Variable u, class), Exists (v, In (Variable u, Variable v)), substitute (Variable u, x, p))
-      (* (exists # (u in #)) and (exists v (u in v)) *)
+      val _ = if k = x then raise Fail "class_term: the bound variable is the element" else ()
+      val q = translation p
+      val (inside, set) = (In (Variable x, Class (x, p)), Exists (k, In (Variable x, Variable k)))
+      val right = And (set, p)
+      (* (exists # (x in #)) and (exists k (x in k)) *)
       val (short, long) =
-        let val (there, back) = R.renaming v ("#", L.Not (L.In (u, "#")))
-        in replace (there, back) (is_set u, translation set) end
+        let val (there, back) = R.renaming k ("#", L.Not (L.In (x, "#")))
+        in replace (there, back) (is_set x, translation set) end
       val (n, body) = case translation inside of
-          L.Implies (L.Forall (n, L.Implies (b, _)), _) => (n, b) | _ => raise Fail "membership"
+          L.Implies (L.Forall (n, L.Implies (b, _)), _) => (n, b) | _ => raise Fail "class_term"
       val h = S.assume body
-      val from_body = use (R.and_right h) (R.iff_left (R.all_elim u (R.and_left h)))       (* u is a set, and p[u/x] *)
-      fun out th = S.discharge (translation inside) (R.exists_elim (S.assume (translation inside)) th)
-      val c = L.other_than (u :: x :: variables p)
+      val from_body = use (R.and_right h) (R.iff_left (R.all_elim x (R.and_left h)))       (* x is a set, and p *)
+      val there = R.exists_elim (S.assume (translation inside)) (R.and_intro (use (R.and_left from_body) short) (R.and_right from_body))
+      val c = L.other_than (k :: x :: variables p)
       val is_c = S.assume (is_class (c, x, q))
-      val (is_a_set, holds) = (S.assume (translation set), S.assume (translation at_u))
-      val in_c = use (R.and_intro (use is_a_set long) holds) (R.iff_right (R.all_elim u is_c))
+      val g = S.assume (translation right)
+      val in_c = use (R.and_intro (use (R.and_left g) long) (R.and_right g)) (R.iff_right (R.all_elim x is_c))
       val back = R.exists_elim (class_exists (c, x, q)) (R.exists_intro (c, n, body) (R.and_intro is_c in_c))
-      fun for_t p th = all_elim t (generalisation u (theorem [] p th))
-    in {set = for_t (Implies (inside, set)) (out (use (R.and_left from_body) short)),
-        condition = for_t (Implies (inside, at_u)) (out (R.and_right from_body)),
-        back = for_t (Implies (set, Implies (at_u, inside)))
-          (S.discharge (translation set) (S.discharge (translation at_u) back))} end
+    in theorem [] (Iff (inside, right)) (R.iff_intro (S.discharge (translation inside) there) (S.discharge (translation right) back)) end
 end;

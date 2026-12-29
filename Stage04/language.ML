@@ -1,5 +1,5 @@
-(* theory_chain/Stage04/language.ML: formulas with class terms {x | p}, and their translation into the formulas of the
-   stages before. Load after ../Stage00/kernel.ML.
+(* theory_chain/Stage04/language.ML: formulas with class terms {x | p}. Load after ../Stage00/kernel.ML. Trusted: the
+   kernel of Stage04 uses this whole file.
 
    {x | p} is the class of all sets x with p. A term is a variable or a class term, and may stand wherever a variable may
    stand, except after a quantifier. The names that begin with "#" are kept for the translation: a formula with one is
@@ -62,34 +62,9 @@ struct
   and variables_of_term (Variable x) = [x]
     | variables_of_term (Class (x, p)) = x :: variables p
 
-  (* ---- the translation ---- *)
   fun user x = if String.isPrefix "#" x then raise Fail (x ^ " is a variable of the translation") else x
-  (* the class c is {x | p}: (all x ((x in c) iff ((x is a set) and p))), where p is a formula without class terms *)
-  fun is_set x = L.Exists ("#", L.In (x, "#"))
-  fun is_class (c, x, p) = L.Forall (x, L.Iff (L.In (x, c), L.And (is_set x, p)))
-  fun place n = "#" ^ Int.toString n
-
-  (* An atom with class terms: "there is a class #1 that is the first term, and ... #1 ...", and so on for the other terms.
-     The n-th argument always gets the name #n, so the translation does not depend on the names of the variables.
-     atom: from the variables to the atom; vs: the variables of the arguments before ts, in reverse. *)
-  fun arguments atom ts vs =
-    case ts of
-      [] => atom (List.rev vs)
-    | Variable x :: ts => arguments atom ts (x :: vs)
-    | Class (x, p) :: ts =>
-        let val c = place (List.length vs + 1)
-        in L.Exists (c, L.And (is_class (c, user x, translation p), arguments atom ts (c :: vs))) end
-  and translation p =
-    let fun checked t = (case t of Variable x => ignore (user x) | _ => (); t) in
-      case p of
-        False => L.False
-      | In (s, t) => arguments member [checked s, checked t] []
-      | Implies (p, q) => L.Implies (translation p, translation q)
-      | Forall (x, p) => L.Forall (user x, translation p)
-      | Defined (d, ts) => arguments (fn vs => L.Defined (d, vs)) (List.map checked ts) []
-    end
-  and member [a, b] = L.In (a, b)
-    | member _ = raise Fail "member"
+  (* p, if it has no variable of the translation *)
+  fun checked p = (List.app (ignore o user) (variables p); p)
 
   (* a formula without class terms *)
   fun plain p =
@@ -102,6 +77,8 @@ struct
 
   (* abbreviations *)
   fun Not p = Implies (p, False)
+  fun And (p, q) = Not (Implies (p, Not q))
+  fun Iff (p, q) = And (Implies (p, q), Implies (q, p))
   fun Exists (x, p) = Not (Forall (x, Not p))
   fun Equal (s, t) = Defined ("=", [s, t])
   (* t is an element of some class *)

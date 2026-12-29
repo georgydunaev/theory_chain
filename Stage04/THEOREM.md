@@ -1,8 +1,7 @@
 # Stage04: class terms can be added safely
 
-**State:** the translation is a program (`to_stage03.ML`), and the theorem is proved inside Stage00
-(`../Stage00/workshop/class_terms`). By the rules in `../STEPS.txt` the kernel is next. Proofs with class terms can be written
-now: the program turns them into theorems of the kernel of Stage03.
+**State:** the kernel is `kernel.ML`, with the language of `language.ML`. The theorem that justifies it is proved inside Stage00
+(`../Stage00/workshop/class_terms`). `to_stage03.ML` turns each proof in Stage04 into a theorem of the kernel of Stage03.
 
 ## Two systems
 
@@ -84,10 +83,25 @@ The theorems have these conditions about the codes, besides those of the coded S
 - No variable is the code of a class term.
 - Stage01 proves `(∃c D(c))` for every formula: this is the scheme of comprehension.
 
+## The kernel
+
+`kernel.ML` has the rules of the coded Stage04, with these differences:
+
+- Assumptions are a list without repetitions, as in Stage01. The first two axioms and the axiom for `∀` and `→` follow from
+  `discharge` and `generalisation`, so they are no rules of their own.
+- It refuses every variable that begins with `#`. So these variables of Stage03 are not in Stage04, as the theorem needs.
+- It takes only theorems of Stage03 without assumptions.
+- *Defined names:* the coded logic has none, as in the stages before. The kernel allows class terms as their parameters. The
+  theorem says nothing about this case by itself; the proof on paper treats `d(s, t)` like any other atom, and `to_stage03.ML`
+  translates such proofs, if it gets the definition of d.
+
+The language is a decision that can still be changed: Stage04 has *a language of its own*, so the kernels of Stage00 to Stage03
+stay as they are, and the first stages refuse class terms. The price is below, in point 1. The other way was class terms in
+`Language` of Stage00: everything is written once, but the first stages have a feature that they must refuse.
+
 ## What is missing
 
-1. The kernel, with a language of its own, as `language.ML` has it now. So the kernels of Stage00 to Stage03 stay as they are, and
-   the first stages refuse class terms. The price: the derived rules (`../Stage01/derived.ML`, `../Stage03/equality.ML`) work with
-   the old formulas, so they must be written again or made general. The other way was class terms in `Language` of Stage00.
+1. Replacement of equivalent formulas and the law of Leibniz for formulas with class terms. The programs for the old formulas
+   (`../Stage01/derived.ML`, `../Stage03/equality.ML`) must be written again or made general. `rules.ML` has the first rules.
 2. Names for terms: `∅`, `{a, b}`, `f(x)`. A function that builds the term is enough at first; a symbol in the language needs its
    own theorem.
