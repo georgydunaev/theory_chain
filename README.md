@@ -68,6 +68,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   `SetTheory/distributive_test.ML`, `SetTheory/cut_difference_test.ML`, `SetTheory/subtraction_test.ML`: the statements.
   `SetTheory/signed.ML`: all real numbers, also the negative ones, as differences of two cuts: the laws of +, * and -, and of
   the order. `SetTheory/signed_test.ML`: the statements.
+  `SetTheory/reciprocal.ML`: 1 / a for a cut a. `SetTheory/division.ML`: 1 / x for all real numbers, with x * (1 / x) = 1 if x is
+  not 0. `SetTheory/reciprocal_test.ML`, `SetTheory/division_test.ML`: the statements.
   `SetTheory/codes.ML`: codes of formulas; each code can be read in only one way. `SetTheory/codes_test.ML`: the statements.
   `SetTheory/provable.ML`: provable formulas and the deduction theorem for propositional logic, now also proved in Stage04.
   `SetTheory/provable_test.ML`: the statements, and an example.

@@ -96,12 +96,10 @@ struct
   end
 end;
 
+(* general: every system_names (chain (signed_premises variables) (every signed_names p)), for each p of signed_laws variables.
+   The other steps are also used in division.ML *)
 functor SignedCuts (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
-                    val definitions : Kernel.theorem list) :
-sig
-  (* every system_names (chain (signed_premises variables) (every signed_names p)), for each p of signed_laws variables *)
-  val general : S.theorem list
-end =
+                    val definitions : Kernel.theorem list) =
 struct
   structure X = Relations (structure Before = Before structure S = S val definitions = definitions)
   structure M = Numbers (structure Before = Before structure S = S val definitions = definitions)

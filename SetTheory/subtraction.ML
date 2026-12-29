@@ -21,17 +21,10 @@ struct
   end
 end;
 
+(* fractions: the premises difference_premises, for FractionSum and zero_fraction. reals: every real_difference_names p, for each p of real_difference_laws. The steps for
+   fractions are also used in division.ML *)
 functor Subtraction (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
-                     val definitions : Kernel.theorem list) :
-sig
-  (* the premises difference_premises, for FractionSum and zero_fraction *)
-  val fractions : S.theorem list
-  (* from real_numbers.ML *)
-  val product_of_fractions : S.theorem list
-  val fractions_distribute : S.theorem
-  (* every real_difference_names p, for each p of real_difference_laws *)
-  val reals : S.theorem list
-end =
+                     val definitions : Kernel.theorem list) =
 struct
   structure RN = RealNumbers (structure Before = Before structure S = S val definitions = definitions)
   structure Cuts = CutDifferences (structure Before = Before structure S = S val definitions = definitions)
