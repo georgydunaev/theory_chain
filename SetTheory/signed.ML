@@ -331,6 +331,8 @@ struct
   val ((P, P'), in1, balance1) = parts_of ((a, at_a), (b, at_b))
   val ((R, R'), in2, balance2) = parts_of ((c, at_c), (d, at_d))
   val known8 = known4 @ in1 @ in2
+  (* (a, b) = (a - b, b - a) *)
+  val as_parts = equal_by known8 (pair1, (P, P')) (follow [turned balance1, equation known8 (B ++ P, P ++ B)])
   val (first, second) = (Signed k (a, b), Signed k (c, d))
   val parts_here = [plus_part (a, b), minus_part (a, b), plus_part (c, d), minus_part (c, d)]
   val sum_of_pairs = cuts four
