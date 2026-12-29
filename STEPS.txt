@@ -213,7 +213,7 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
      Needs:   4.1.
      Helps:   a large computation can replace a long proof.
      Note:    started: SetTheory/proof_lists.ML. A proof is a finite list, and what the rules prove is what occurs in such a
-              list. Next: a coded notion of program, and the checker as such a program.
+              list. SetTheory/programs.ML: programs coded as sets, and their results. Next: the checker as such a program.
 
 4.3  From "F is provable" to F  [axiom]
      This looks harmless but makes the theory stronger: by the theorem of Loeb, a consistent theory of this kind

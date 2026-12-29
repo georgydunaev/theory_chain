@@ -1,4 +1,4 @@
-(* theory_chain/SetTheory/programs.ML: programs as sets, proved in Stage04. Load after proof_lists.ML. Untrusted: each step is made
+(* theory_chain/SetTheory/programs.ML: programs as sets, proved in Stage04. Load after natural.ML. Untrusted: each step is made
    by S.
 
    A program gets one set and has at most one result. The language is small, so that proofs about it are short: there are no
@@ -196,12 +196,12 @@ struct
 
   (* from known facts and (f, x, y) in ev, for the form (n, ts): its meaning. The laws are about variables, the terms are put in *)
   fun law_for (n, ts) (x, y) = values (#2 (valOf (List.find (fn (m, _) => m = n) form_laws))) (ts @ [x, y])
-  fun meaning known (form as (n, ts)) (x, y) = by (law_for form (x, y) :: known) (meaning_formula (meaning_of (form, x, y)))
+  fun meaning_in known (form as (n, ts)) (x, y) = by (law_for form (x, y) :: known) (meaning_formula (meaning_of (form, x, y)))
   (* goal from the values that the meaning says exist: proof rs known. names: new variables *)
   fun with_meaning names known (form as (n, _)) (x, y) proof =
     case meaning_of (form, x, y) of
-      Is _ => proof [] (meaning known form (x, y) :: known)
-    | There_are (k, p) => with_sets (List.take (names, k)) p (meaning known form (x, y)) known proof
+      Is _ => proof [] (meaning_in known form (x, y) :: known)
+    | There_are (k, p) => with_sets (List.take (names, k)) p (meaning_in known form (x, y)) known proof
 
   (* ---- a program has at most one result ---- *)
   val one_result =
@@ -237,4 +237,65 @@ struct
       val known = List.map assume hyps
     in close ["f", "x", "y", "z"] (given hyps
          (by (values (from_tuple body [f, x, y] (use (by known (gives (f, x, y))) (values th [Triple (f, x, y)]) :: known)) [z] :: known) (Equal (y, z)))) end
+
+  (* ---- proofs about programs that run themselves. Let gd be a property of (f, (x, y)). If each (f, (x, y)) whose inner runs
+     have the property has it too, then all results have it ---- *)
+  val (all_results, t) = (v "ev'", v "t")
+  val inside_gd = Forall ("t", Implies (In (t, ev), In (t, gd)))
+  val recursion_v =
+    let
+      val every_run = I.assumed all_results (result_clauses AllSets)
+      val property = ("t", In (t, ev))
+      fun step (i, {variables, premises, result, ...} : Clauses.clause) = fn known =>
+        let val inner = List.map (fn p => values (assume inside_gd) [p]) premises
+        in by (closed_by results i (List.map v variables) :: inner @ known) (In (result, ev)) end
+      val th = #induction every_run property (ListPair.mapEq (fn (goal, proof) => prove goal proof)
+        (#goals every_run property, List.map step (ListPair.zip (List.tabulate (List.length clauses, fn i => i), clauses))))
+      val th = by [values th [t], values (assume inside_gd) [t]] (Implies (In (t, all_results), In (t, gd)))
+    in discharge inside_gd (generalisation "t" th) end
+
+  (* ---- the classes for the variables ---- *)
+  fun for_results th = generalisation "gd" (with_class (meaning ("ev", ResultsIn gd, clauses)) th)
+  (* f, x, y, z: if they are sets, and y and z are results of the program f for x, then (y = z) *)
+  val at_most_one_result = values (for_results one_result) [AllSets]
+  (* gd: if each t in ResultsIn gd is in gd, then each t in Results is in gd *)
+  val recursion = for_results (with_class (meaning ("ev'", Results, result_clauses AllSets)) recursion_v)
+
+  (* a program F that runs itself: P (x, y) for each result y of F for x. The proof of P (x, y) may use, for each inner run of F
+     for x' with the result y', that P (x', y'). F and P have no free variables with the names pr.x, pr.y, gd, ev.
+     proof (x, y) known: known has (F is a set, x is a set, y is a set, (F, x, y) in ev), and inner is the assumption
+     (all x (all y (if they are sets, and (F, x, y) is in gd, then P (x, y)))). The theorem is
+     (all x (all y (if they are sets, and y is a result of F for x, then P (x, y)))) *)
+  fun by_recursion (F, F_set) P proof =
+    let
+      val (x, y, t) = (v "pr.x", v "pr.y", v "pr.t")
+      fun all_in c = every ["pr.x", "pr.y"] (chain [Set x, Set y, In (Triple (F, x, y), c)] (P (x, y)))
+      val inner = all_in gd
+      val hyps = [Set x, Set y, gives (F, x, y)]
+      val th = close ["pr.x", "pr.y"] (given hyps (is (P (x, y)) (proof (x, y) (assume inner) (F_set :: List.map assume hyps))))
+      (* other names, because t may have x and y *)
+      val (x1, y1) = (v "pr.u", v "pr.w")
+      fun body t = every ["pr.u", "pr.w"] (chain [Set x1, Set y1, Equal (t, Triple (F, x1, y1))] (P (x1, y1)))
+      val good = Class ("pr.t", body t)
+      fun member s = Q.replace [] (N.member (s, good)) (Iff (In (s, good), And (Set s, body s)))
+      (* the assumption holds for this class *)
+      val triple = Triple (F, x, y)
+      val triple_in = In (triple, good)
+      val holds = close ["pr.x", "pr.y"] (given [Set x, Set y, triple_in]
+        (by [values (by [member triple, assume triple_in] (body triple)) [x, y], assume (Set x), assume (Set y), Q.reflexive triple] (P (x, y))))
+      val th = values (for_results (discharge inner th)) [good]
+      val results = ResultsIn good
+      val th = use (is (case statement th of Implies (h, _) => h | _ => raise Fail "by_recursion") holds) th
+      val th = is (all_in results) th
+      val h = In (t, results)
+      val e = Equal (t, triple)
+      val inside = close ["pr.x", "pr.y"] (given [Set x, Set y, e]
+        (by [values th [x, y], assume (Set x), assume (Set y), Q.replace [turn (assume e)] (assume h) (In (triple, results))] (P (x, y))))
+      val all = is (Forall ("t", Implies (In (v "t", results), In (v "t", good))))
+        (generalisation "pr.t" (discharge h (by [member t, is (Set t) (N.element_is_set (assume h)), is (body t) inside] (In (t, good)))))
+      val rec_law = values recursion [good]
+      val rec_law = use (is (case statement rec_law of Implies (h, _) => h | _ => raise Fail "by_recursion") all) rec_law
+      val y_in = In (triple, Results)
+    in close ["pr.x", "pr.y"] (given [Set x, Set y, y_in]
+         (by [use (assume y_in) (values rec_law [triple]), values holds [x, y], assume (Set x), assume (Set y)] (P (x, y)))) end
 end;
