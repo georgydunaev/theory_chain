@@ -85,7 +85,8 @@ set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML 
 jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML programs.ML programs_test.ML &
 jobs="$jobs $!"
-set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML proof_lists.ML programs.ML checker.ML checker_test.ML &
+set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML proof_lists.ML programs.ML checker.ML checker_test.ML \
+  complete.ML complete_test.ML &
 jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   axioms.ML proof_lists.ML programs.ML checker.ML stage_checkers.ML stage_checkers_test.ML &

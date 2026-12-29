@@ -521,14 +521,18 @@ struct
                   Variable _ => Set_tree c
                 | _ => let fun find n = if n > 100 then raise Fail "run_program: a constant that is not known" else if c = number n then Number n else find (n + 1) in find 0 end
       (* two trees are different *)
-      fun differ (Number i, Number j) =
+      fun differ (s, t) =
+        let val (e, e') = (Equal (tree_term s, tree_term t), Equal (tree_term t, tree_term s))
+            fun find p = List.find (fn h => statement h = Not p) known
+        in case (find e, find e') of
+             (SOME h, _) => h | (_, SOME h) => discharge e (by [h, turn (assume e)] False) | _ => differ' (s, t) end
+      and differ' (Number i, Number j) =
             if i < j then less (i, j) else let val e = Equal (number i, number j) in discharge e (by [less (j, i), turn (assume e)] False) end
-        | differ (s as Pair_tree (a, b), t as Pair_tree (a', b')) =
+        | differ' (s as Pair_tree (a, b), t as Pair_tree (a', b')) =
             let val e = Equal (tree_term s, tree_term t)
                 val one = if a <> a' then differ (a, a') else differ (b, b')
             in by (pair_parts (tree_term a, tree_term b) (tree_term a', tree_term b') :: one :: List.map tree_set [a, b, a', b']) (Not e) end
-        | differ (s as Set_tree _, t) = by known (Not (Equal (tree_term s, tree_term t)))
-        | differ _ = raise Fail "run_program: can not see that these are different"
+        | differ' _ = raise Fail "run_program: can not see that these are different"
       fun same (a, b) = tree_term a = tree_term b
       fun run prog x =
         let
