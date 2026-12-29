@@ -30,11 +30,12 @@ struct
      first five clauses are those of provable_clauses in provable.ML. "rule" is for the other clauses: its number, its variables,
      the code of the result, and the premises that are no formulas *)
   fun logic ps closed known =
+    logic_with (fn i => fn ts => fn result => fn premises =>
+      by (values (List.nth (closed, i)) ts :: set_of (formula known result) :: premises) (In (term result, ps))) known
+  (* the same for any other class of formulas, or of pairs of a list and a formula, that has these rules *)
+  and logic_with rule' known =
     let
-      fun rule i cs result premises =
-        rule' i (List.map term cs) result (premises @ List.map (formula known) cs)
-      and rule' i ts result premises =
-        by (values (List.nth (closed, i)) ts :: set_of (formula known result) :: premises) (In (term result, ps))
+      fun rule i cs result premises = rule' i (List.map term cs) result (premises @ List.map (formula known) cs)
       fun assumption c th = rule 0 [c] c [th]                         (* th: c is in s *)
       fun weakening (c, d) = rule 1 [c, d] (T (c, T (d, c))) []
       fun frege (c, d, e) = rule 2 [c, d, e] (T (T (c, T (d, e)), T (T (c, d), T (c, e)))) []
@@ -44,9 +45,19 @@ struct
       fun lifted (c, d) th = mp (d, T (c, d)) th (weakening (d, c))
       (* from (c -> d) and (c -> (d -> e)): (c -> e) *)
       fun mp_under c (d, e) th th' = mp (T (c, d), T (c, e)) th (mp (T (c, T (d, e)), T (T (c, d), T (c, e))) th' (frege (c, d, e)))
+      (* from (c -> d) and (d -> e): (c -> e) *)
+      fun follow (c, d, e) th th' = mp_under c (d, e) th (lifted (c, T (d, e)) th')
+      (* from (c' -> c) and (d -> d'): ((c -> d) -> (c' -> d')) *)
+      fun composed (c, d) (c', d') th th' =
+        let
+          val all = T (c, d)
+          val one = follow (all, T (c', all), T (T (c', c), T (c', d))) (weakening (all, c')) (frege (c', c, d))
+          val two = mp_under all (T (c', c), T (c', d)) (lifted (all, T (c', c)) th) one
+          val three = mp (T (c', T (d, d')), T (T (c', d), T (c', d'))) (lifted (c', T (d, d')) th') (frege (c', d, d'))
+        in follow (all, T (c', d), T (c', d')) two three end
       fun identity c = mp_under c (T (c, c), c) (weakening (c, c)) (weakening (c, T (c, c)))
     in {rule = rule', assumption = assumption, weakening = weakening, frege = frege, double_negation = double_negation, mp = mp,
-        lifted = lifted, mp_under = mp_under, identity = identity} end
+        lifted = lifted, mp_under = mp_under, follow = follow, composed = composed, identity = identity} end
 
   (* the variables and premises of a goal of an induction: proof gets the premises as theorems *)
   fun prove goal proof =
