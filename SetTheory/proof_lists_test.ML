@@ -1,4 +1,4 @@
-(* theory_chain/SetTheory/proof_lists_test.ML: the statement of proof_lists.ML for three of the four stages, and two small lists. Load after
+(* theory_chain/SetTheory/proof_lists_test.ML: the statement of proof_lists.ML for the four stages, and two small lists. Load after
    proof_lists.ML, expressions.ML and ../Stage01/kernel_test.ML (check, finish). *)
 structure LT = ProofLists (structure Before = Stage03 structure S = Stage04 val definitions = []);
 val _ =
@@ -11,14 +11,14 @@ val _ =
       And (In (v "pf.n", ProofLists clauses), In (Ordered (v "pf.x", v "pf.n"), Listed))))))
     val oc = LT.oc
     val base = List.map v ["w", "f", "nf", "ff", "su"]
-    val [w, f, nf, ff, su, ls, oc', s, re] = base @ List.map v ["ls", "oc", "s", "re"]
+    val [w, f, nf, ff, su, ls, oc', s, re, le] = base @ List.map v ["ls", "oc", "s", "re", "le"]
     val five = (w, f, nf, ff, su)
     val old = List.map v ["u", "f4", "nx", "sx", "old", "ls4", "oc4", "th3"]
     val [u, f4, nx, sx, q, ls4, oc4, th3] = old
     fun stage n (c, clauses) = test ("what Stage0" ^ n ^ " proves is what occurs in its proofs") (has_proof clauses) (law (c, clauses))
     val _ = stage "1" (Sequents five (ls, oc', s), sequent_clauses five (ls, oc', s))
     val _ = stage "2" (Stage02Proofs five (ls, oc', re, s), stage02_clauses five (ls, oc', re, s))
-    (* Stage03 is left out, because this takes minutes: the code of its rule about (i = j) has 42,000 signs *)
+    val _ = stage "3" (Stage03Proofs five (ls, oc', re, le, s), stage03_clauses five (ls, oc', re, le, s))
     val four = (u, f4, nx, sx, q, ls4, oc4, th3)
     val _ = stage "4" (Stage04Proofs four, stage04_clauses four)
 

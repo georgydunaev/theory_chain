@@ -1,6 +1,5 @@
 #!/bin/sh
-# Check the whole chain. Usage: check.sh [kernels|all_kernels]    (only the tests of the kernels and SetTheory; kernels: without the
-# theorem for Stage04, SetTheory/nothing_new.ML, which takes 5 minutes)
+# Check the whole chain. Usage: check.sh [kernels]    (kernels: only the tests of the kernels and SetTheory)
 # Stops at the first failure, with a status other than 0.
 set -e
 cd "$(dirname "$0")"
@@ -55,17 +54,14 @@ jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   proof_lists.ML proof_lists_test.ML &
 jobs="$jobs $!"
-# the theorem that justifies Stage04 takes 5 minutes, the others take up to two
-if [ "$1" != kernels ]; then
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   class_laws.ML atom_laws.ML translation.ML class_terms.ML nothing_new.ML nothing_new_test.ML &
 jobs="$jobs $!"
-fi
 # the tests above run at the same time; wait for each, and stop if one failed
 failed=0
 for job in $jobs; do wait "$job" || failed=1; done
 [ $failed = 0 ] || { echo KERNEL_TESTS_FAILED; exit 1; }
-case "$1" in kernels|all_kernels) exit 0 ;; esac
+[ "$1" = kernels ] && exit 0
 workshop() {       # COMMAND of Stage00/workshop, with its arguments
   echo "@@$*"
   command=$1; shift

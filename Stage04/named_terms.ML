@@ -13,7 +13,13 @@ struct
     val AllSets = class [] (fn _ => Not False)                                          (* the class of all sets *)
     fun Pair (s, t) = class [s, t] (fn x => Or (Equal (x, s), Equal (x, t)))        (* {s, t} *)
     fun Single t = Pair (t, t)
-    fun Ordered (s, t) = Pair (Single s, Pair (s, t))                               (* (s, t) *)
+    (* (s, t), the class {{s}, {s, t}}, as {x | (exists y ((y = s) and (exists z ((z = t) and (x is {y} or {y, z})))))}. So s and t
+       occur only once: with {{s}, {s, t}} written out, s would occur three times, and nested pairs would be very large *)
+    fun Ordered (s, t) =
+      let val y = L.other_than (variables_of_term s @ variables_of_term t)
+          val z = L.other_than (y :: variables_of_term s @ variables_of_term t)
+          val (u, v) = (Variable y, Variable z)
+      in class [s, t, u, v] (fn x => Exists (y, And (Equal (u, s), Exists (z, And (Equal (v, t), Or (Equal (x, Single u), Equal (x, Pair (u, v)))))))) end
     fun Union (s, t) = class [s, t] (fn x => Or (In (x, s), In (x, t)))
     fun Intersection (s, t) = class [s, t] (fn x => And (In (x, s), In (x, t)))
     fun Difference (s, t) = class [s, t] (fn x => And (In (x, s), Not (In (x, t))))
@@ -36,6 +42,7 @@ sig
   val empty_is_set : S.theorem
   val pair_is_set : Terms.term * Terms.term -> S.theorem                    (* ((s is a set) -> ((t is a set) -> ({s, t} is a set))) *)
   val ordered_is_set : Terms.term * Terms.term -> S.theorem                 (* the same for (s, t) *)
+  val ordered_is_pair : Terms.term * Terms.term -> S.theorem                (* ((s, t) = {{s}, {s, t}}) *)
   (* (c, y, p) from p[c/y] and (all y (p -> (y = c))): (The (y, p) = c), if y is not free in c. The
      premises may have other names for bound variables *)
   val the_only : Terms.term * Terms.variable * Terms.formula -> S.theorem -> S.theorem -> S.theorem
@@ -115,11 +122,32 @@ struct
             (fn i => use (and_right (use i (and_left laws))) (and_right inside))
         in Q.replace [equal] (and_left h) (Set pair) end)))
     end
+  (* first for variables: letters, because the programs choose the names v0, v1, ... for bound variables *)
+  val ordered_law =
+    let
+      val (s, t, x, y, z) = (Variable "s", Variable "t", "x", "y", "z")
+      val (ordered, pair) = (Ordered (s, t), Pair (Single s, Pair (s, t)))
+      val (e, u, v) = (Variable x, Variable y, Variable z)
+      fun either (u, v) = Or (Equal (e, Single u), Equal (e, Pair (u, v)))
+      fun two u = And (Equal (v, t), either (u, v))
+      fun one u = And (Equal (u, s), Exists (z, two u))
+      val law = Q.replace [] (member (e, ordered)) (Iff (In (e, ordered), And (Set e, Exists (y, one u))))
+      val law' = Q.replace [] (member (e, pair)) (Iff (In (e, pair), And (Set e, either (s, t))))
+      val equal = same x (ordered, pair)
+        (fn i => take (Q.replace [] (and_right (use i (and_left law))) (Exists (y, one u))) (fn h =>
+           take (Q.replace [] (and_right h) (Exists (z, two u))) (fn h' =>
+             use (and_intro (element_is_set i) (Q.replace [and_left h, and_left h'] (and_right h') (either (s, t)))) (and_right law'))))
+        (fn i =>
+           let val inner = exists_intro (t, z, two s) (and_intro (Q.reflexive t) (and_right (use i (and_left law'))))
+           in use (and_intro (element_is_set i) (exists_intro (s, y, one u) (and_intro (Q.reflexive s) inner))) (and_right law) end)
+    in generalisation "s" (generalisation "t" equal) end
+  fun ordered_is_pair (s, t) = Q.replace [] (Q.put t (Q.put s ordered_law)) (Equal (Ordered (s, t), Pair (Single s, Pair (s, t))))
   fun ordered_is_set (s, t) =
     let
       val (one, two) = (assume (Set s), assume (Set t))
       fun pair (s, t) a b = use b (use a (pair_is_set (s, t)))
-    in discharge (Set s) (discharge (Set t) (pair (Single s, Pair (s, t)) (pair (s, s) one one) (pair (s, t) one two))) end
+    in discharge (Set s) (discharge (Set t) (Q.replace [ordered_is_pair (s, t)]
+      (pair (Single s, Pair (s, t)) (pair (s, s) one one) (pair (s, t) one two)) (Set (Ordered (s, t))))) end
 
   fun the_only (c, y, p) holds only =
     let

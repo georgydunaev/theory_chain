@@ -82,8 +82,7 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 ## Check
 
     ./check.sh             # everything; stops at the first failure, with a status other than 0
-    ./check.sh kernels     # only the tests of the kernels and SetTheory, without nothing_new.ML: up to 2 minutes
-    ./check.sh all_kernels # these tests with SetTheory/nothing_new.ML: 5 minutes
+    ./check.sh kernels     # only the tests of the kernels and SetTheory: 2 minutes
 
 One theorem, in one folder of the workshop (`cd Stage00/workshop`):
 

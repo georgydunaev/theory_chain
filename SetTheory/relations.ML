@@ -57,7 +57,9 @@ struct
     val equal_pairs = Equal (Ordered (a, b), Ordered (c, d))
     val sets = List.map Set [a, b, c, d]
     val are_sets = List.map assume sets
-    fun same_elements e t = Q.equivalent [e] (In (t, Ordered (a, b)), In (t, Ordered (c, d)))
+    fun pairs (s, t) = Pair (Single s, Pair (s, t))
+    fun same_elements e t = Q.equivalent [Q.transitive (turned (N.ordered_is_pair (a, b))) (Q.transitive e (N.ordered_is_pair (c, d)))]
+      (In (t, pairs (a, b)), In (t, pairs (c, d)))
     val first =
       by (are_sets @ [pair_set (c, c), in_pair (Single c, Single a, Pair (a, b)), in_pair (Single c, Single c, Pair (c, d)),
           same_elements (assume equal_pairs) (Single c), Q.reflexive (Single c), in_equal a (Single c, Single a), in_equal a (Single c, Pair (a, b)),
@@ -73,7 +75,7 @@ struct
       let
         val e = assume equal_pairs
         val one = second (a, b) (c, d) (same_elements e (Pair (a, b)))
-        val two = second (c, d) (a, b) (by [same_elements e (Pair (c, d))] (Iff (In (Pair (c, d), Ordered (c, d)), In (Pair (c, d), Ordered (a, b)))))
+        val two = second (c, d) (a, b) (by [same_elements e (Pair (c, d))] (Iff (In (Pair (c, d), pairs (c, d)), In (Pair (c, d), pairs (a, b)))))
         (* b = c = a = d *)
         val (bc, da) = (Equal (b, c), Equal (d, a))
         val round = given [bc, da] (Q.transitive (assume bc) (Q.transitive (turned first) (turned (assume da))))
