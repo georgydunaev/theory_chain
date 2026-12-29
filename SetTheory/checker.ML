@@ -102,11 +102,11 @@ struct
       One t => fact state (Set t)
     | Pair_of (a, b) => by [pair_set (term_of a, term_of b), set_known state a, set_known state b] (Set (term_of value))
   (* the program is a set. constants: their theorems *)
-  val known_sets = ref ([] : (term * theorem) list)
+  val known_sets = ref ([] : (prog * theorem) list)
   fun prog_set constants (Named p) = prog_set constants p
     | prog_set constants (Any t) = by constants (Set t)
     | prog_set constants prog =
-      case List.find (fn (t, _) => t = coded prog) (!known_sets) of
+      case List.find (fn (p, _) => p = prog) (!known_sets) of
         SOME (_, th) => th
       | NONE =>
     let
@@ -114,7 +114,7 @@ struct
           Both (a, b) => [a, b] | Seq (a, b) => [a, b] | If (a, b, c, d) => [a, b, c, d] | _ => []
       val known = case prog of Const c => constants | _ => List.map (prog_set constants) inner
         val th = program_set known (form prog)
-    in known_sets := (coded prog, th) :: !known_sets; th end
+    in known_sets := (prog, th) :: !known_sets; th end
   (* the facts after a program p that runs no program: from the inner steps only what is about the value t or in splits *)
   fun runs p = case p of
       Go => true | Named _ => true | Any _ => true | Both (a, b) => runs a orelse runs b | Seq (a, b) => runs a orelse runs b
@@ -471,7 +471,14 @@ struct
   fun run_program {known, unfold} programs prog input =
     let
       val constant_sets = known @ List.map (fn p => prog_set (known @ numbers) p) programs
-      fun tree_set t = case t of
+      (* a part of the input is used in many steps, so what was made for a tree is kept *)
+      fun kept find make (t : tree) =
+        case List.find (fn (t', _) => t' = t) (!find) of
+          SOME (_, a) => a | NONE => let val a = make t in find := (t, a) :: !find; a end
+      val (terms, sets_kept) = (ref [] : (tree * term) list ref, ref [] : (tree * theorem) list ref)
+      fun tree_term t = kept terms (fn Pair_tree (a, b) => Ordered (tree_term a, tree_term b) | t => CheckerNames.tree_term t) t
+      fun tree_set t = kept sets_kept tree_set' t
+      and tree_set' t = case t of
           Number n => number_set n | Nothing => no_parts_set | Program p => prog_set (constant_sets @ numbers) p
         | Set_tree t => by known (Set t)
         | Pair_tree (a, b) => by [pair_set (tree_term a, tree_term b), tree_set a, tree_set b] (Set (tree_term t))
