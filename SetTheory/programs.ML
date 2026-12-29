@@ -254,6 +254,19 @@ struct
       val th = by [values th [t], values (assume inside_gd) [t]] (Implies (In (t, all_results), In (t, gd)))
     in discharge inside_gd (generalisation "t" th) end
 
+  (* and each result whose inner runs are in gd is a result *)
+  val outer_v =
+    let
+      val every_run = I.assumed all_results (result_clauses AllSets)
+      fun step (i, {variables, premises, result, ...} : Clauses.clause) = fn known =>
+        let
+          (* only the last clause uses it: its premise is a set *)
+          fun in_all t = let val h = In (t, gd) in discharge h (is (In (t, AllSets))
+            (by [N.member (t, AllSets), N.element_is_set (assume h), assume h] (In (t, AllSets)))) end
+        in by (closed_by every_run i (List.map v variables) :: List.map in_all premises @ known) (In (result, all_results)) end
+    in #induction results ("t", In (t, all_results)) (ListPair.mapEq (fn (goal, proof) => prove goal proof)
+         (#goals results ("t", In (t, all_results)), List.map step (ListPair.zip (List.tabulate (List.length clauses, fn i => i), clauses)))) end
+
   (* ---- the classes for the variables ---- *)
   fun for_results th = generalisation "gd" (with_class (meaning ("ev", ResultsIn gd, clauses)) th)
   (* f, x, y, z: if they are sets, and y and z are results of the program f for x, then (y = z) *)
@@ -261,9 +274,13 @@ struct
   (* gd: if each t in ResultsIn gd is in gd, then each t in Results is in gd *)
   val recursion = for_results (with_class (meaning ("ev'", Results, result_clauses AllSets)) recursion_v)
 
+  (* gd: each t in ResultsIn gd is in Results *)
+  val outer = for_results (with_class (meaning ("ev'", Results, result_clauses AllSets)) outer_v)
+
   (* a program F that runs itself: P (x, y) for each result y of F for x. The proof of P (x, y) may use, for each inner run of F
      for x' with the result y', that P (x', y'). F and P have no free variables with the names pr.x, pr.y, gd, ev.
-     proof (x, y) known: known has (F is a set, x is a set, y is a set, (F, x, y) in ev), and inner is the assumption
+     proof (x, y) known: known has (F is a set, x is a set, y is a set, (F, x, y) in ev, outside), and outside is the assumption
+     that each t in ev is in Results. inner is the assumption
      (all x (all y (if they are sets, and (F, x, y) is in gd, then P (x, y)))). The theorem is
      (all x (all y (if they are sets, and y is a result of F for x, then P (x, y)))) *)
   fun by_recursion (F, F_set) P proof =
@@ -272,7 +289,8 @@ struct
       fun all_in c = every ["pr.x", "pr.y"] (chain [Set x, Set y, In (Triple (F, x, y), c)] (P (x, y)))
       val inner = all_in gd
       val hyps = [Set x, Set y, gives (F, x, y)]
-      val th = close ["pr.x", "pr.y"] (given hyps (is (P (x, y)) (proof (x, y) (assume inner) (F_set :: List.map assume hyps))))
+      val outside = Forall ("t", Implies (In (v "t", ev), In (v "t", Results)))
+      val th = close ["pr.x", "pr.y"] (given hyps (is (P (x, y)) (proof (x, y) (assume inner) (F_set :: List.map assume (hyps @ [outside])))))
       (* other names, because t may have x and y *)
       val (x1, y1) = (v "pr.u", v "pr.w")
       fun body t = every ["pr.u", "pr.w"] (chain [Set x1, Set y1, Equal (t, Triple (F, x1, y1))] (P (x1, y1)))
@@ -283,8 +301,9 @@ struct
       val triple_in = In (triple, good)
       val holds = close ["pr.x", "pr.y"] (given [Set x, Set y, triple_in]
         (by [values (by [member triple, assume triple_in] (body triple)) [x, y], assume (Set x), assume (Set y), Q.reflexive triple] (P (x, y))))
-      val th = values (for_results (discharge inner th)) [good]
+      val th = values (for_results (discharge outside (discharge inner th))) [good]
       val results = ResultsIn good
+      val th = use (is (case statement th of Implies (h, _) => h | _ => raise Fail "by_recursion") (values outer [good])) th
       val th = use (is (case statement th of Implies (h, _) => h | _ => raise Fail "by_recursion") holds) th
       val th = is (all_in results) th
       val h = In (t, results)
