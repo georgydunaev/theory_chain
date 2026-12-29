@@ -52,6 +52,9 @@ set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML 
 jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML expressions_test.ML &
 jobs="$jobs $!"
+set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
+  proof_lists.ML proof_lists_test.ML &
+jobs="$jobs $!"
 # the theorem that justifies Stage04 takes 5 minutes, the others take up to two
 if [ "$1" != kernels ]; then
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
