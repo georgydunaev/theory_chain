@@ -4,7 +4,14 @@
    It is the theorem nothing_new of ../Stage00/workshop/class_terms, proved without BASE. ../Stage04/THEOREM.md has the proof on
    paper. *)
 functor NothingNew (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
-                    val definitions : Kernel.theorem list) =
+                    val definitions : Kernel.theorem list) :
+sig
+  (* u, w, s, n0, n1, n2, n3: Stage04 has the variables in u, Stage01 to Stage03 have those in w, and s is the class of the axioms of
+     set theory. If the premises hold, then: each formula without class terms that Stage04 proves without assumptions is a theorem
+     of Stage01. The premises, in this order: u is a part of w; n0 to n3 are different, in w and not in u; no code of a class term is
+     in u; Stage01 proves extensionality, and comprehension *)
+  val stage04_nothing_new : S.theorem
+end =
 struct
   structure Laws4 = ClassTerms (structure Before = Before structure S = S val definitions = definitions)
   structure Tr = Laws4.Tr
@@ -349,7 +356,7 @@ struct
         val proved = generalisation "k.x" (discharge (Set x4) (by [member, assume (Set x4)] (Iff (In (x4, class), is_a fo x4))))
     in Laws.M.without [proved] (values (generalisation "f4" (discharge law th)) [class]) end
   val base4 = (u4, f4, nx, sx, old, ls4, oc4, th3)
-  val theorem_v =
+  val for_all_classes =
     let
       val th = given conditions nothing_new_v
       val th = List.foldl (fn (m, th) => with_class m th) th (List.map meaning
@@ -364,4 +371,20 @@ struct
          ("nx", AbsentFor (u4, ex), absent_clauses (u4, ex)), ("ex", Expressions u4, expression_clauses u4)])
       val th = given [statement stage03_in_stage01] th
     in for_basic_classes (with_class (meaning ("sq", Sequents base (ls, oc, s), sequent_clauses base (ls, oc, s))) th) end
+  (* Stage03 proves only theorems of Stage01, by the theorems for Stage02 and Stage03 *)
+  structure R = Replacement (structure Before = Before structure S = S val definitions = definitions)
+  structure L = Leibniz (structure Before = Before structure S = S val definitions = definitions)
+  val stage04_nothing_new =
+    let
+      val z = Ordered (Nil, v "k.x")
+      val th = values (generalisation "th3" for_all_classes) [Stage03Theorems w s]
+      fun premises 0 _ = [] | premises n (Implies (p, q)) = p :: premises (n - 1) q | premises _ _ = raise Fail "premises"
+      val first :: hyps = premises (List.length conditions + 1) (S.statement th)
+      val ext = assume (List.nth (hyps, List.length hyps - 2))
+      val one = values L.stage03_to_stage02 [w, s]
+      val one = values (use (Q.replace [] ext (hd (premises 1 (S.statement one)))) one) [z]
+      val two = values R.stage02_to_stage01 [w, s, z]
+      val both = by [one, two] (Implies (In (z, Stage03Theorems w s), In (z, Stage01Theorems w s)))
+      val th = List.foldl (fn (h, th) => use (assume h) th) (use (Q.replace [] (generalisation "k.x" both) first) th) hyps
+    in close ["u", "w", "s", "n0", "n1", "n2", "n3"] (given hyps th) end
 end;

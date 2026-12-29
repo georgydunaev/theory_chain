@@ -51,6 +51,10 @@ set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML 
 jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML expressions_test.ML &
 jobs="$jobs $!"
+# this one takes a few minutes, the others take seconds
+set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
+  class_laws.ML atom_laws.ML translation.ML class_terms.ML nothing_new.ML nothing_new_test.ML &
+jobs="$jobs $!"
 # the tests above run at the same time; wait for each, and stop if one failed
 failed=0
 for job in $jobs; do wait "$job" || failed=1; done
