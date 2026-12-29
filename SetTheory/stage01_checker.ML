@@ -83,7 +83,7 @@ functor Stage01Checker (structure Before : STAGE03 structure S : STAGE04 where t
                         val definitions : Kernel.theorem list) =
 struct
   structure M = Natural (structure Before = Before structure S = S val definitions = definitions)
-  open Terms S M.H.Tools.Rules M Names M.H CodeNames QuantifierNames SequentNames ProgramNames CheckerNames
+  open Terms S M.H.Tools.Rules M Names M.H CodeNames QuantifierNames SequentNames ProgramNames ProofNames CheckerNames
   structure R = Stage01Rules
   val facts = v "k.facts"
   val clauses = List.map rule_clause R.stage01_rules
@@ -275,4 +275,19 @@ struct
       val th = values (generalisation "w" th) [AllSets]
       val in_all = generalisation "k.x" (discharge (Set x) (by [N.member (x, AllSets), assume (Set x)] (In (x, AllSets))))
     in generalisation "s" (use (is (case statement th of Implies (h, _) => h | _ => raise Fail "rules_are_correct") in_all) th) end
+
+  (* s, k.s, k.y, k.l, k.x: sets; if the checker for these rules gives the list k.y for the steps k.s, and the fact (8, (l, x)) occurs in
+     it, then x is provable from l in Stage01. law is what Checker.checker_law says about stage01_rules *)
+  fun accepted law =
+    let
+      val [st, y, l, x] = List.map v ["k.s", "k.y", "k.l", "k.x"]
+      val fact = Ordered (number R.proved, Ordered (l, x))
+      val sets = List.map assume [Set st, Set y, Set l, Set x]
+      val fact_set = by ([pair_set (l, x), pair_set (number R.proved, Ordered (l, x)), number_set R.proved] @ sets) (Set fact)
+      val gives = In (Triple (coded (checker R.stage01_rules), st, y), Results)
+      val there = In (Ordered (fact, y), Listed)
+      val follows = List.foldl (fn (h, th) => use h th) (values law [st, y, fact])
+        ([List.nth (sets, 0), List.nth (sets, 1), fact_set] @ List.map assume [gives, there])
+      val th = List.foldl (fn (h, th) => use h th) (values rules_are_correct [s, l, x]) [List.nth (sets, 2), List.nth (sets, 3), follows]
+    in close ["s", "k.s", "k.y", "k.l", "k.x"] (given [Set st, Set y, Set l, Set x, gives, there] th) end
 end;

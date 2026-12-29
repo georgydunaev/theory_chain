@@ -19,16 +19,18 @@ struct
       {variables = variables, side = List.foldr And (Not False) (List.map (Set o v) variables @ List.map (fn (a, b) => Not (Equal (value a, value b))) different),
        premises = List.map value premises, result = value result}
 
-    (* programs, before they are coded. Named p is p, but a proof does not look inside *)
+    (* programs, before they are coded. Named p is p, but a proof does not look inside. Any t: any set t, taken as a program *)
     datatype prog = Input | Const of term | Both of prog * prog | Fst | Snd | Seq of prog * prog | If of prog * prog * prog * prog | Go | Named of prog
+      | Any of term
     fun coded prog =
       case prog of
         Input => Same_input | Const c => Constant c | Both (a, b) => Two (coded a, coded b) | Fst => First | Snd => Second
-      | Seq (a, b) => Then (coded a, coded b) | If (a, b, c, d) => Test (coded a, coded b, coded c, coded d) | Go => Run | Named p => coded p
+      | Seq (a, b) => Then (coded a, coded b) | If (a, b, c, d) => Test (coded a, coded b, coded c, coded d) | Go => Run | Named p => coded p | Any t => t
     fun form prog =
       case prog of
         Input => (0, []) | Const c => (1, [c]) | Both (a, b) => (2, [coded a, coded b]) | Fst => (3, []) | Snd => (4, [])
       | Seq (a, b) => (5, [coded a, coded b]) | If (a, b, c, d) => (6, [coded a, coded b, coded c, coded d]) | Go => (7, []) | Named p => form p
+      | Any _ => raise Fail "form"
     (* the result of the program p for the pair of p and the result of a *)
     fun again (self, a) = Seq (Both (self, Both (self, a)), Go)
     val (yes, no) = (number 1, number 0)
@@ -54,14 +56,17 @@ struct
         fun premise (a, next) = If (again (Const (coded look), Both (pattern_program xs a, before_it)), Const yes, next, Const Nil)
         fun two ((a, b), next) = If (pattern_program xs a, pattern_program xs b, Const Nil, next)
       in List.foldr two (List.foldr premise last premises) different end
-    fun step_program rules =
-      let fun all _ [] = Const Nil | all n (r :: rs) = If (rule_number, Const (number n), rule_program r, all (n + 1) rs) in all 0 rules end
+    fun step_from _ [] = Const Nil   (* for the rules from number n on *)
+      | step_from n (r :: rs) = If (rule_number, Const (number n), rule_program r, step_from (n + 1) rs)
+    fun step_program rules = step_from 0 rules
     (* input (self, steps), the last step first *)
-    fun loop_program rules =
+    fun loop_with step =
       let val (self, s) = (Fst, Snd)
       in If (s, Const Nil, Const Nil, If (Seq (s, Fst), Const (number 6),
-           Seq (Both (Seq (s, Seq (Snd, Fst)), again (self, Seq (s, Seq (Snd, Snd)))), Named (step_program rules)), Const Nil)) end
-    fun checker rules = let val loop = Const (coded (loop_program rules)) in again (loop, Input) end
+           Seq (Both (Seq (s, Seq (Snd, Fst)), again (self, Seq (s, Seq (Snd, Snd)))), Named step), Const Nil)) end
+    fun checker_with step = let val loop = Const (coded (loop_with step)) in again (loop, Input) end
+    val loop_program = loop_with o step_program
+    val checker = checker_with o step_program
 
     (* sets that are written out: numbers, the empty class, pairs, and programs *)
     datatype tree = Number of int | Nothing | Pair_tree of tree * tree | Program of prog
@@ -97,6 +102,7 @@ struct
   (* the program is a set. constants: their theorems *)
   val known_sets = ref ([] : (term * theorem) list)
   fun prog_set constants (Named p) = prog_set constants p
+    | prog_set constants (Any t) = by constants (Set t)
     | prog_set constants prog =
       case List.find (fn (t, _) => t = coded prog) (!known_sets) of
         SOME (_, th) => th
@@ -109,7 +115,7 @@ struct
     in known_sets := (coded prog, th) :: !known_sets; th end
   (* the facts after a program p that runs no program: from the inner steps only what is about the value t or in splits *)
   fun runs p = case p of
-      Go => true | Named _ => true | Both (a, b) => runs a orelse runs b | Seq (a, b) => runs a orelse runs b
+      Go => true | Named _ => true | Any _ => true | Both (a, b) => runs a orelse runs b | Seq (a, b) => runs a orelse runs b
     | If (a, b, c, d) => List.exists runs [a, b, c, d] | _ => false
   fun atoms value = case value of One t => [t] | Pair_of (a, b) => atoms a @ atoms b
   fun after p t (before_p : state) ({facts, splits} : state) : state =
@@ -127,9 +133,9 @@ struct
   fun follow constants goal prog (x, y) (state : state) (proof : known_value -> theorem -> state -> theorem) =
     let
       val xt = term_of x
-      val f = form prog
+      val f = case prog of Any _ => (0, []) | Named _ => (0, []) | _ => form prog     (* the form of these is not used *)
       val sets = set_known state x :: List.map (fn p => prog_set constants p)
-        (case prog of Named _ => [] | Both (a, b) => [a, b] | Seq (a, b) => [a, b] | If (a, b, c, d) => [a, b, c, d] | _ => []) @
+        (case prog of Named _ => [] | Any _ => [] | Both (a, b) => [a, b] | Seq (a, b) => [a, b] | If (a, b, c, d) => [a, b, c, d] | _ => []) @
         (case prog of Const _ => constants | _ => [])
       fun law () = by (law_for f (xt, y) :: fact state (gives (coded prog, xt, y)) :: fact state (Set y) :: sets) (meaning_formula (meaning_of (f, xt, y)))
       fun exists k use_values =
@@ -159,6 +165,7 @@ struct
                  in proof (One y) (Q.reflexive y) {facts = known @ #facts state, splits = (t, split, e) :: #splits state} end) | _ => raise Fail "follow"))
     in case prog of
          Named _ => proof (One y) (Q.reflexive y) state
+       | Any _ => proof (One y) (Q.reflexive y) state
        | Input => proof x (law ()) state
        | Const c => proof (One c) (law ()) state
        | Fst => part true
@@ -266,16 +273,28 @@ struct
       val proof_clauses = proof_list_clauses oc clauses
       val lists = I.assumed d proof_clauses
       fun constants_of a = case a of X _ => [] | K t => [t] | D (a, b) => constants_of a @ constants_of b | C (_, a) => constants_of a
-      val numbers = look_set :: List.tabulate (Int.max (8, List.length rules), number_set) @ numbers
-      val step = step_program rules
-      val Step = coded step
-      val step_set = prog_set numbers step
+      fun largest a = case a of D (a, b) => Int.max (largest a, largest b) | C (n, a) => Int.max (n, largest a) | _ => 7
+      val last = List.foldl Int.max (List.length rules) (List.map largest (List.concat (List.map (fn r => #result r :: #premises r) rules)))
+      val numbers = look_set :: List.tabulate (last + 1, number_set) @ numbers
       val nil_in = by [closed_by lists 0 [], code_set 5 []] (In (Nil, d))
       val outside = Forall ("t", Implies (In (v "t", ev), In (v "t", Results)))
       val (i, l, y) = (v "m.i", v "m.l", v "m.y")
-      val hyps = [Set i, Set l, Set y, gives (Step, Ordered (i, l), y), In (l, d)]
+      fun hyps_in c p = [Set i, Set l, Set y, In (Triple (p, Ordered (i, l), y), c), In (l, d)]
+      val hyps_for = hyps_in ev
       val goal = In (y, d)
-      fun finish t e ({facts, splits} : state) =
+      (* p gives a proof list for each i and each proof list l *)
+      fun works p = every ["m.i", "m.l", "m.y"] (chain (hyps_for p) goal)
+      (* the same for Results, so without the variable ev *)
+      fun works_always p = every ["m.i", "m.l", "m.y"] (chain (hyps_in Results p) goal)
+      fun without_ev th =                                  (* ev is the class Results, and outside then holds *)
+        let val th = values (for_results (discharge outside th)) [AllSets]
+        in use (is (case statement th of Implies (h, _) => h | _ => raise Fail "checker") (values outer [AllSets])) th end
+      fun by_follow p proof =
+        let val hyps = hyps_for (coded p)
+        in is (works (coded p)) (close ["m.i", "m.l", "m.y"] (given hyps
+          (follow numbers goal p (Pair_of (One i, One l), y) {facts = List.map assume (hyps @ [outside]) @ numbers, splits = []} proof))) end
+      (* the program for the rule k *)
+      fun finish k t e ({facts, splits} : state) =
         if term_of t = Nil then Q.replace [e] nil_in goal
         else
           let
@@ -283,12 +302,9 @@ struct
             fun first t = case find t of SOME (_, (a, _), _) => term_of a | NONE => raise Fail "checker: no pair"
             fun second t = case find t of SOME (_, (_, b), _) => term_of b | NONE => raise Fail "checker: no pair"
             fun has p = List.exists (fn h => statement h = p) facts
-            val (n, vs) = (first i, second i)
-            fun number_of k = if has (Equal (n, number k)) then k else number_of (k + 1)
-            val k = number_of 0
             val {variables, different, premises, result} = List.nth (rules, k)
             fun parts 1 t = [t] | parts m t = first t :: parts (m - 1) (second t)
-            val xs = case variables of [] => [] | _ => parts (List.length variables) vs
+            val xs = case variables of [] => [] | _ => parts (List.length variables) (second i)
             fun put a = List.foldl (fn ((x, t), a) => substitute_in_term (t, x, a)) (value a) (ListPair.zipEq (variables, xs))
             val sets = List.map (fn t => by facts (Set t)) (l :: xs)
             fun set a = case a of X _ => by sets (Set (put a)) | K t => by numbers (Set t)
@@ -314,14 +330,36 @@ struct
             val longer = Cons (r, l)
             val th = by (closed_by lists (k + 1) (xs @ [l]) :: code_set 6 [r, l] :: found @ sets @ facts) (In (longer, d))
           in Q.replace [Q.transitive e (is (Equal (term_of t, longer)) (Q.reflexive longer))] th goal end
-      val step_law =
-        let val known = List.map assume (hyps @ [outside])
-        in close ["m.i", "m.l", "m.y"] (given hyps (follow numbers goal step (Pair_of (One i, One l), y) {facts = known @ numbers, splits = []} finish)) end
+      (* the program that takes c for the rule number n, and d for the others *)
+      val one_of_two =
+        let
+          val (n, c, d') = (v "m.n", v "m.c", v "m.d")
+          val hyps = [Set n, Set c, Set d', works c, works d']
+          val known = List.map assume hyps
+          val prog = If (rule_number, Const n, Any c, Any d')
+          val sets = List.take (known, 3) @ numbers
+          val hyps' = hyps_for (coded prog)
+          val th = follow sets goal prog (Pair_of (One i, One l), y) {facts = List.map assume hyps' @ sets, splits = []} (fn _ => fn _ => fn {facts, ...} =>
+            by (values (List.nth (known, 3)) [i, l, y] :: values (List.nth (known, 4)) [i, l, y] :: facts) goal)
+        in close ["m.n", "m.c", "m.d"] (given hyps (is (works (coded prog)) (close ["m.i", "m.l", "m.y"] (given hyps' th)))) end
+      fun steps _ [] = by_follow (Const Nil) (fn _ => fn e => fn _ => Q.replace [e] nil_in goal)
+        | steps k (r :: rs) =
+            let
+              val (c, rest) = (rule_program r, case step_from k (r :: rs) of If (_, _, _, rest) => rest | _ => raise Fail "checker")
+            in List.foldl (fn (h, th) => use h th) (values one_of_two [number k, coded c, coded rest])
+                 [number_set k, prog_set numbers c, prog_set numbers rest, by_follow c (finish k), steps (k + 1) rs] end
+      val step_law = is (works_always (coded (step_program rules))) (without_ev (steps 0 rules))
       (* ---- all steps: the result is a proof list. As look_says, for the input (loop, s) ---- *)
-      val loop = loop_program rules
+      (* for a variable Step in place of the program for one step, since that is large *)
+      val Step = v "m.p"
+      val given_step = [Set Step, works_always Step]
+      val step_set = assume (Set Step)
+      val step_works = assume (works_always Step)
+      val numbers = step_set :: numbers
+      val loop = loop_with (Any Step)
       val Loop = coded loop
       val loop_set = prog_set numbers loop
-      val numbers = loop_set :: step_set :: numbers
+      val numbers = loop_set :: numbers
       fun loop_says (i, y) = Forall ("m.v", chain [Set (v "m.v"), Equal (i, Ordered (Loop, v "m.v"))] (In (y, d)))
       val loop_law = by_recursion (Loop, loop_set) loop_says (fn (i, y) => fn inner => fn known =>
         let
@@ -344,10 +382,12 @@ struct
                 val sets = List.map (fn t => fact state (Set t)) [one, rest, r, y] @ [pair_set (Loop, rest), loop_set]
                 val here = by (values inner [inner_input, r] :: fact state (In (Triple (Loop, inner_input, r), gd)) :: sets) (loop_says (inner_input, r))
                 val r_in = by (values here [rest] :: Q.reflexive inner_input :: sets) (In (r, d))
-              in by (values step_law [one, r, y] :: fact state (gives (Step, Ordered (one, r), y)) :: r_in :: sets) goal end)
+                val run = by [values (assume outside) [Triple (Step, Ordered (one, r), y)], fact state (gives (Step, Ordered (one, r), y))]
+                  (In (Triple (Step, Ordered (one, r), y), Results))
+              in by (values step_works [one, r, y] :: run :: r_in :: sets) goal end)
         in is (loop_says (i, y)) (close ["m.s"] (given hyps th)) end)
       (* ---- the checker ---- *)
-      val check = checker rules
+      val check = checker_with (Any Step)
       val Check = coded check
       val check_set = prog_set numbers check
       val check_law =
@@ -360,7 +400,10 @@ struct
               val run = by (values (assume outside) [Triple (Loop, input, y)] :: #facts state) (In (Triple (Loop, input, y), Results))
               val here = by [values loop_law [input, y], run, pair_set (Loop, s), loop_set, assume (Set s), assume (Set y)] (loop_says (input, y))
             in by [values here [s], Q.reflexive input, assume (Set s)] (In (y, d)) end)
-        in close ["m.s", "m.y"] (given hyps th) end
+        in close ["m.p"] (given given_step (close ["m.s", "m.y"] (given hyps th))) end
+      val step = step_program rules
+      val check_law = use step_law (use (prog_set numbers step) (values check_law [coded step]))
+      val Check = coded (checker rules)
       (* what occurs in the result follows from the rules *)
       val x = v "m.x"
       val s = v "m.s"
@@ -371,8 +414,7 @@ struct
           val known = List.map assume hyps
           val y_in = by (values check_law [s, y] :: known) (In (y, d))
         in close ["m.s", "m.y", "m.x"] (given hyps (by (values (values sound [y]) [x] :: y_in :: known) (In (x, Lists_.here)))) end
-      val th = values (for_results (discharge outside final)) [AllSets]
-      val th = use (is (case statement th of Implies (h, _) => h | _ => raise Fail "checker") (values outer [AllSets])) th
+      val th = without_ev final
       val th = List.foldl (fn (m, th) => with_class m th) th (List.map M.meaning
         [("pf.c", Clauses.Least clauses, clauses), ("pf.d", Clauses.Least proof_clauses, proof_clauses), ("pf.oc", Listed, listed_clauses)])
     in is (checked_is_proved rules) th end

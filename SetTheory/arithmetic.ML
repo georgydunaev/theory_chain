@@ -9,7 +9,7 @@ struct
   local
     open Terms Names RelationNames NumberNames Symbols
     val [m, n, p] = List.map Variable ["m", "n", "p"]
-    val after_term = symbol "after" ["n"] (Single n)
+    val after_term = symbol "after" ["n"] (after n)
     val value_term = symbol "value" ["p", "m", "n"] (Value (p, Ordered (m, n)))
   in
     fun After t = after_term [t]                                                                (* t + 1 *)

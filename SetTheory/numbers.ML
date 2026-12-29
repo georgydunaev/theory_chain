@@ -8,7 +8,8 @@ structure NumberNames =
 struct
   open Terms
   val zero = Names.EmptyClass
-  val after = Names.Single
+  (* {n} as {x | x = n}. So n occurs only once: with {n, n} written out, the term for a number would double with each step *)
+  fun after n = let val x = L.other_than (variables_of_term n) in Class (x, Equal (Variable x, n)) end
   val number_clauses : Clauses.clause list =
     [{variables = [], side = Not False, premises = [], result = zero},
      {variables = ["n"], side = Not False, premises = [Variable "n"], result = after (Variable "n")}]
@@ -40,17 +41,26 @@ struct
     val [a, d, g, m, n, u, w, y, z] = List.map Variable ["a", "d", "g", "m", "n", "u", "w", "y", "z"]
     val {closed = closed_numbers, goals = number_goals, induction = number_induction, ...} = I.define number_clauses
     fun is_number t = In (t, Numbers)
-    fun single_set t = by [N.pair_is_set (t, t)] (Implies (Set t, Set (Single t)))
+    fun in_after (t, n) = Q.replace [] (N.member (t, after n)) (Iff (In (t, after n), And (Set t, Equal (t, n))))
+    val single_law =                                       (* {n} = {n, n} *)
+      let val x = Variable "x"
+      in Q.from_elements (generalisation "x" (by [in_after (x, n), Q.reflexive x,
+           Q.replace [] (N.member (x, Single n)) (Iff (In (x, Single n), And (Set x, Or (Equal (x, n), Equal (x, n)))))]
+           (Iff (In (x, after n), In (x, Single n))))) end
+    val single_is_set =                                    (* n: if n is a set, then {n} is a set *)
+      let val h = Set (Single n)
+      in close ["n"] (by [discharge h (Q.replace [single_law] (assume h) (Set (after n))), N.pair_is_set (n, n)] (Implies (Set n, Set (after n)))) end
+    fun single_set t = all_elim t single_is_set
     val zero_set = N.empty_is_set
     (* n is a set: n is in {n} *)
-    val own = by [N.member (n, Single n), Q.reflexive n] (Implies (Set n, In (n, Single n)))
+    val own = by [in_after (n, n), Q.reflexive n] (Implies (Set n, In (n, after n)))
     val not_zero =                                         (* n: if n is a set, then not ({n} = zero) *)
       let val e = Equal (after n, zero)
       in close ["n"] (by [own, discharge e (Q.equivalent [assume e] (In (n, after n), In (n, zero))), N.not_in_empty n]
            (Implies (Set n, Not e))) end
     val injective =                                        (* n, m: for sets, ({n} = {m}) gives (n = m) *)
       let val e = Equal (after n, after m)
-      in close ["n", "m"] (by [own, discharge e (Q.equivalent [assume e] (In (n, after n), In (n, after m))), N.member (n, after m)]
+      in close ["n", "m"] (by [own, discharge e (Q.equivalent [assume e] (In (n, after n), In (n, after m))), in_after (n, m)]
            (chain [Set n, e] (Equal (n, m)))) end
   in
     val zero_is_number = by [List.nth (closed_numbers, 0), zero_set] (is_number zero)
