@@ -8,6 +8,8 @@ logic= small=
 case "$1" in
   deduction) small="deduction/small.ML";;
   replacement|definition|definition_parameters) logic="deduction/logic.ML deduction/proof.ML"; small="deduction/small.ML";;     # they extend that logic
+  equality) logic="deduction/logic.ML deduction/proof.ML replacement/logic.ML replacement/proof.ML"; small="deduction/small.ML"
+    MAXHEAP=${MAXHEAP:-6000}; export MAXHEAP;;                   # 3000 MB, the limit in run.sh, is not enough
 esac
 files="inductive.ML hilbert.ML definitions.ML $logic $1/logic.ML $1/proof.ML $1/theorem.ML $small $1/examples.ML"
 case "${2:-stage00}" in stage00|stage01) files="$files ../kernel.ML ../translator.ML to_stage00.ML translate_theorems.ML";; esac

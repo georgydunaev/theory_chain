@@ -53,6 +53,46 @@ struct
            | _ => raise Empty
         end))))
 
+    (* ---- the steps through -> and through a quantifier, from the assumptions in l; also for ../equality. Each is
+            proved once, for names, because Lemma 2 uses it in both directions ---- *)
+    local
+      open Hilbert
+      val (l, u, u2, x, x2, k) = (P "l", P "u", P "u2", P "x", P "x2", v "k")
+      fun fm u = Meta ("Fm", [code u])
+      fun from vars hs prove =
+        let
+          val hs = Meta ("Ls", [code l]) :: hs
+          val facts = List.map D.assume hs
+        in lemma (generalise ("l" :: vars) hs (prove (find_fact facts) (logic_in [(l, hd facts)] Sq Fm facts))) end
+      (* from (u2 -> u) and (x -> x2): ((u -> x) -> (u2 -> x2)) *)
+      val through_implication = from ["u", "u2", "x", "x2"] [fm u, fm u2, fm x, fm x2, sq l (To (u2, u)), sq l (To (x, x2))]
+        (fn _ => fn {lam, run, given, ...} =>
+          let val f = To (u, x)
+          in #2 (run (lam (1, f) (lam (2, u2) (Ap (given (To (x, x2)), Ap (Assumed (1, f), Ap (given (To (u2, u)), Assumed (2, u2)))))))) end)
+      (* from (u -> u2): ((all k u) -> (all k u2)), if k is not free in a formula of l *)
+      val through_quantifier = from ["k", "u", "u2"] [mem k w, free_in_none k l, fm u, fm u2, sq l (To (u, u2))]
+        (fn known => fn {mp, lam, run, given, by_clause, fm, ...} =>
+          let
+            val hk = known (mem k w)
+            val every = Forall (k, u)
+            val itself = mps (at [code u] (mps (at [k] replaced_by_itself) [hk])) [fm u]
+            val at_k = by_clause "instantiation" [k, k, code u, code u] [hk, hk, fm u, fm u, D.conjE1 itself, D.conjE2 itself]
+            val (f, inner) = run (lam (1, every) (Ap (given (To (u, u2)), Ap (Step (To (every, u), at_k), Assumed (1, every)))))
+            val general = by_clause "gen" [k, code f] [hk, fm f, known (free_in_none k l), inner]
+            val not_in_every = mps (use_rule Nf "bound" [k] [code u]) [hk, fm u]
+            val move = by_clause "quantified_implication" [k, code every, code u2] [hk, fm every, fm u2, not_in_every]
+          in #2 (mp (To (Forall (k, f), To (every, Forall (k, u2))), move) (Forall (k, f), general)) end)
+    in
+      fun inside facts l =
+        let
+          val (ls, fm) = (form Ls facts l, form Fm facts)
+          fun compose (u, u2, back) (x, x2, th) =
+            mps (at (List.map code [l, u, u2, x, x2]) through_implication) [ls, fm u, fm u2, fm x, fm x2, back, th]
+          fun quantified (k, none) (u, u2, th) =
+            mps (at [code l, k, code u, code u2] through_quantifier) [ls, find_fact facts (mem k w), none, fm u, fm u2, th]
+        in {compose = compose, quantified = quantified} end
+    end
+
     (* ---- Lemma 2: if (a -> b) and (b -> a) are provable from l, and y is x with some a replaced by b, then
             (x -> y) and (y -> x) are provable from l ---- *)
     val replacement = lemma (
@@ -67,33 +107,16 @@ struct
             val given = List.map D.assume given
             val facts = given @ facts
             val (known, fm) = (find_fact facts, form Fm facts)
-            val {mp, lam, run, identity, by_clause, ...} = logic_in [(l, form Ls facts l)] Sq Fm facts
+            val {compose, quantified} = inside facts l
+            val {identity, ...} = logic_in [(l, form Ls facts l)] Sq Fm facts
             val hyps = List.map (fn h => let val h = mps h given in (D.conjE1 h, D.conjE2 h) end) hyps
           in case (name, hyps) of
                ("same", _) => let val th = #2 (identity p) in D.conjI th th end
              | ("here", _) => D.conjI (hd given) (List.nth (given, 1))
              | ("to", [(hp, hp'), (hq, hq')]) =>
-                 let
-                   (* from (u2 -> u) and (x -> x2): ((u -> x) -> (u2 -> x2)) *)
-                   fun compose (u, u2, back) (x, x2, th) =
-                     let val f = To (u, x)
-                     in #2 (run (lam (1, f) (lam (2, u2) (Ap (Step (To (x, x2), th), Ap (Assumed (1, f), Ap (Step (To (u2, u), back), Assumed (2, u2)))))))) end
-                 in D.conjI (compose (p, p2, hp') (q, q2, hq)) (compose (p2, p, hp) (q2, q, hq')) end
+                 D.conjI (compose (p, p2, hp') (q, q2, hq)) (compose (p2, p, hp) (q2, q, hq'))
              | ("forall", [(hp, hp')]) =>
-                 let
-                   val k = v "i1"
-                   val (hk, none) = (known (mem k w), known (free_in_none k l))
-                   (* from (u -> u2): ((all k u) -> (all k u2)) *)
-                   fun quantified (u, u2, th) =
-                     let
-                       val every = Forall (k, u)
-                       val itself = mps (at [code u] (mps (at [k] replaced_by_itself) [hk])) [fm u]
-                       val at_k = by_clause "instantiation" [k, k, code u, code u] [hk, hk, fm u, fm u, D.conjE1 itself, D.conjE2 itself]
-                       val (f, inside) = run (lam (1, every) (Ap (Step (To (u, u2), th), Ap (Step (To (every, u), at_k), Assumed (1, every)))))
-                       val general = by_clause "gen" [k, code f] [hk, fm f, none, inside]
-                       val not_in_every = mps (use_rule Nf "bound" [k] [code u]) [hk, fm u]
-                       val move = by_clause "quantified_implication" [k, code every, code u2] [hk, fm every, fm u2, not_in_every]
-                     in #2 (mp (To (Forall (k, f), To (every, Forall (k, u2))), move) (Forall (k, f), general)) end
+                 let val quantified = quantified (v "i1", known (free_in_none (v "i1") l))
                  in D.conjI (quantified (p, p2, hp)) (quantified (p2, p, hp')) end
              | _ => raise Empty
           end))))) end)

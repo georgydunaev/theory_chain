@@ -11,7 +11,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   paper. It justifies `define` in the kernel.
 - `Stage00/translator.ML`: turns proofs in BASE into proofs in Stage00 or a later stage, by recursion. It need not be
   trusted.
-- `Stage00/workshop/`: the theorems, proved in BASE (`/botworkspace/set_theory_prover/program/base/`). BASE is only
+- `Stage00/workshop/`: the theorems, proved in BASE (`/botworkspace/set_theory_prover/program/base/`,
+  or `set_theory_prover` next to this repository). BASE is only
   a workshop: a theorem counts when the kernel of Stage00 accepts it. Each theorem has a folder with the coded
   definitions (`logic.ML`, read this first), the proof, the list of theorems and examples. The other files are tools.
 - `Stage01/THEOREM.md`: the theorem that proofs from assumptions can be added safely (the deduction theorem for
@@ -28,6 +29,12 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 - `Stage02/to_stage01.ML`: turns proofs in Stage02 into proofs in Stage01, and further into proofs in Stage00.
 - `Stage02/without_definitions.ML`: turns proofs in Stage00 with defined names into proofs in Stage00 without them. It
   needs renaming and replacement, so it is in Stage02. `Stage02/without_definitions_test.ML`: its tests.
+- `Stage03/THEOREM.md`: the theorem that equal classes can be exchanged safely (the law of Leibniz), and its proof on paper.
+- `Stage03/kernel.ML`: the kernel of Stage03: the rules of Stage02, and this law. This file and the kernels of Stage00,
+  Stage01 and Stage02 must be trusted. `Stage03/kernel_test.ML`: its tests, and those of `equality.ML`.
+- `Stage03/to_stage02.ML`: turns proofs in Stage03 into proofs in Stage02, and further into proofs in Stage00.
+- `Stage03/equality.ML`: the symbol "=" as a defined name, and its rules, also inside other defined names. Need not be
+  trusted.
 - `Stage00_equality_first_stopped/`: earlier work on a first theorem about `=`, with its own copy of the tools.
 
 ## Check

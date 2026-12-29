@@ -140,13 +140,16 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
 
 2.8  Equality  [symbol]
      Adds:    (x = y) for (all z ((z in x) iff (z in y))).
-     Needs:   nothing after 2.7: it is a definition with two parameters.
+     Needs:   nothing after 2.7: it is a definition with two parameters. Stage03/equality.ML.
      Helps:   2.9.
 
 2.9  Leibniz law  [rule]
      Adds:    from (x = y) and A infer A with some x replaced by y.
-     Theorem: induction over A; for (x in z) it needs the axiom of extensionality.
+     Theorem: Stage03/THEOREM.md. Induction over A; for (x in z) it needs the axiom of extensionality.
      Needs:   2.8, and 2.5 as a model.
+     Note:    the kernel of Stage03 replaces nothing inside a defined name; Stage03/equality.ML derives this from the
+              definition. Not coded yet: that extensionality holds for all names of variables; it is a condition of the
+              coded theorem, and the program proves it for each use.
      Helps:   all mathematics with "=".
 
 2.10 Class terms {x | A}, constants and function symbols  [symbol]
@@ -239,7 +242,8 @@ Then:
   2.5  replacement of equivalent formulas: Stage02
   2.4  renaming: a derived rule, no new kernel
   2.7  defined predicate symbols, first without parameters, then with them
-  2.8  equality: a definition. Next: 2.9, then 2.10
+  2.8  equality: a definition, no new kernel
+  2.9  law of Leibniz: Stage03. Next: 2.10
 
 Not needed for this path, can be done at any time: 1.4, 1.6, 1.7, 2.6, 2.11, 2.12.
 

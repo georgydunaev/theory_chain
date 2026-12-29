@@ -13,11 +13,9 @@ sig
   val replace : theorem -> theorem -> Language.formula * Language.formula -> theorem
 end;
 
-structure Stage02 :>
-sig
-  include STAGE02
-  val stage01 : Stage01.theorem -> theorem                   (* the same assumptions and formula *)
-end =
+(* The rules. Like RulesOfStage01 this structure is open, so nothing is proved by them; only the theorems of a sealed
+   structure count: Stage02 below, and Stage03 in ../Stage03/kernel.ML, which adds a rule. *)
+structure RulesOfStage02 =
 struct
   open Language RulesOfStage01
   fun stage01 th = Theorem (Stage01.assumptions th, Stage01.statement th)
@@ -37,3 +35,9 @@ struct
         else raise Fail "replace: the second formula does not come from the first one by an allowed replacement"
     | _ => raise Fail "replace: not an implication"
 end;
+
+structure Stage02 :>
+sig
+  include STAGE02
+  val stage01 : Stage01.theorem -> theorem                   (* the same assumptions and formula *)
+end = RulesOfStage02;

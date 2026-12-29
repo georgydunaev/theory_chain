@@ -21,7 +21,7 @@ sig
 end;
 
 (* The rules. This structure is open: anybody can build its theorems. So nothing is proved by them; only the
-   theorems of a sealed structure count: Stage01 below, and Stage02 in ../Stage02/kernel.ML, which adds a rule. *)
+   theorems of a sealed structure count: Stage01 below, and the kernels of the later stages, which add rules. *)
 structure RulesOfStage01 =
 struct
   open Language
