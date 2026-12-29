@@ -51,7 +51,8 @@ set_theory numbers.ML arithmetic.ML order.ML cuts.ML fractions.ML fractions_test
 jobs="$jobs $!"
 set_theory numbers.ML arithmetic.ML cuts.ML cut_operations.ML cut_operations_test.ML &
 jobs="$jobs $!"
-set_theory numbers.ML arithmetic.ML order.ML cuts.ML fractions.ML cut_operations.ML sums.ML real_numbers.ML real_numbers_test.ML &
+set_theory numbers.ML arithmetic.ML order.ML cuts.ML fractions.ML cut_operations.ML sums.ML real_numbers.ML real_numbers_test.ML \
+  distributive.ML distributive_test.ML &
 jobs="$jobs $!"
 set_theory numbers.ML codes.ML codes_test.ML hilbert.ML provable.ML provable_test.ML &
 jobs="$jobs $!"

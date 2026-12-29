@@ -62,8 +62,9 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   `SetTheory/cut_operations.ML`: an operation on an ordered class gives one on its cuts, with the same laws.
   `SetTheory/sums.ML`: a program that proves equations between sums of products of natural numbers.
   `SetTheory/real_numbers.ML`: addition and multiplication of fractions and of real numbers that are not negative: commutative,
-  associative, with 0 and 1, and they keep the order. `SetTheory/cut_operations_test.ML`, `SetTheory/real_numbers_test.ML`: the
-  statements.
+  associative, with 0 and 1, and they keep the order. `SetTheory/distributive.ML`: a * (b + c) = a * b + a * c.
+  `SetTheory/cut_operations_test.ML`, `SetTheory/real_numbers_test.ML`,
+  `SetTheory/distributive_test.ML`: the statements.
   `SetTheory/codes.ML`: codes of formulas; each code can be read in only one way. `SetTheory/codes_test.ML`: the statements.
   `SetTheory/provable.ML`: provable formulas and the deduction theorem for propositional logic, now also proved in Stage04.
   `SetTheory/provable_test.ML`: the statements, and an example.
