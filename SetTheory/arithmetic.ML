@@ -7,27 +7,7 @@
 structure ArithmeticNames =
 struct
   local
-    open Terms Names RelationNames NumberNames
-    (* t with new names for its bound variables, the n-th is name.n, and then the terms given for the variables xs of t. Such a
-       name is never free in a term that is given. So the same term results from any way to put terms into it *)
-    fun symbol name xs t =
-      let
-        val count = ref 0
-        fun bound (x, p) =
-          let val z = (count := !count + 1; name ^ "." ^ Int.toString (!count))
-          in (z, substitute (Variable z, x, formula p)) end
-        and formula p =
-          case p of
-            False => False
-          | In (s, t) => let val s = term s in In (s, term t) end
-          | Implies (p, q) => let val p = formula p in Implies (p, formula q) end
-          | Forall xp => Forall (bound xp)
-          | Defined (d, ts) => Defined (d, List.map term ts)
-        and term t = case t of Variable _ => t | Class xp => Class (bound xp)
-        val body = term t
-        val places = List.map (fn x => (x, name ^ ".place." ^ x)) xs
-        val body = List.foldl (fn ((x, z), t) => substitute_in_term (Variable z, x, t)) body places
-      in fn ts => ListPair.foldlEq (fn ((_, z), t, body) => substitute_in_term (t, z, body)) body (places, ts) end
+    open Terms Names RelationNames NumberNames Symbols
     val [m, n, p] = List.map Variable ["m", "n", "p"]
     val after_term = symbol "after" ["n"] (Single n)
     val value_term = symbol "value" ["p", "m", "n"] (Value (p, Ordered (m, n)))
@@ -93,25 +73,9 @@ struct
   val (m', n') = (Variable "m'", Variable "n'")
   fun name (Variable x) = x | name _ = raise Fail "name"
   fun for_numbers xs th = List.foldr (fn (x, th) => generalisation (name x) (discharge (number x) th)) th xs
-  (* terms for the first variables of a closed theorem, all at once. First these variables get the names arg.1, arg.2, ..., so
-     that a term with a variable of the theorem is no problem. Between the quantifiers there may be premises *)
-  fun values th ts =
-    let
-      fun arg i = "arg." ^ Int.toString i
-      fun open_all _ [] th = (th, [])
-        | open_all i (t :: ts) th =
-            (case statement th of
-               Implies (h, _) => let val (th, hs) = open_all i (t :: ts) (use (assume h) th) in (th, h :: hs) end
-             | _ => open_all (i + 1) ts (all_elim (Variable (arg i)) th))
-      fun premises (th, hs) = case statement th of
-          Implies (h, _) => if List.null hs then (th, []) else (use (assume h) th, hs @ [h]) | _ => (th, hs)
-      val (th, hs) = premises (open_all 1 ts th)
-      val th = close (List.tabulate (List.length ts, fn i => arg (i + 1))) (given hs th)
-    in (List.foldl (fn (t, th) => all_elim t th) th ts, List.length hs) end
-  (* the same for a theorem numbers [...] f, and terms that are numbers by the premises known *)
+  (* a theorem numbers [...] f, for terms that are numbers by the premises known *)
   fun law th known ts =
-    let val (th, _) = values th ts
-    in List.foldl (fn (t, th) => use (by known (number t)) th) th ts end
+    List.foldl (fn (t, th) => use (by known (number t)) th) (values th ts) ts
   fun follow (th :: ths) = List.foldl (fn (next, th) => Q.transitive th next) th ths        (* s = t, t = r, ... *)
     | follow [] = raise Fail "follow"
   val turned = Q.symmetric
@@ -126,7 +90,7 @@ struct
     let val e = Equal (x, y)
     in close ["x", "y"] (discharge e (Q.equal [assume e] (f x, f y))) end
   fun by_congruence th ts e = case statement e of
-      Defined ("=", [s, t]) => use e (#1 (values th (ts @ [s, t]))) | _ => raise Fail "by_congruence"
+      Defined ("=", [s, t]) => use e (values th (ts @ [s, t])) | _ => raise Fail "by_congruence"
   val after_congruence = congruence After
   val in_after = by_congruence after_congruence []
   val left_congruence = generalisation "p" (generalisation "z" (congruence (fn x => At p (x, z))))

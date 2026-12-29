@@ -3,6 +3,31 @@
 
    To put a term into a proved formula is only easy if no bound variable gets in the way. So the proofs are written for
    variables that are letters, because the programs choose the names v0, v1, ... for bound variables. *)
+structure Symbols =
+struct
+  open Terms
+  (* t with new names for its bound variables, the n-th is name.n, and then the terms given for the variables xs of t. Such a
+     name is never free in a term that is given. So the same term results from any way to put terms into it *)
+  fun symbol name xs t =
+    let
+      val count = ref 0
+      fun bound (x, p) =
+        let val z = (count := !count + 1; name ^ "." ^ Int.toString (!count))
+        in (z, substitute (Variable z, x, formula p)) end
+      and formula p =
+        case p of
+          False => False
+        | In (s, t) => let val s = term s in In (s, term t) end
+        | Implies (p, q) => let val p = formula p in Implies (p, formula q) end
+        | Forall xp => Forall (bound xp)
+        | Defined (d, ts) => Defined (d, List.map term ts)
+      and term t = case t of Variable _ => t | Class xp => Class (bound xp)
+      val body = term t
+      val places = List.map (fn x => (x, name ^ ".place." ^ x)) xs
+      val body = List.foldl (fn ((x, z), t) => substitute_in_term (Variable z, x, t)) body places
+    in fn ts => ListPair.foldlEq (fn ((_, z), t, body) => substitute_in_term (t, z, body)) body (places, ts) end
+end;
+
 functor Tools (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
                val definitions : Kernel.theorem list) =
 struct
@@ -31,4 +56,18 @@ struct
   fun witness (t, x, p) th = Rules.exists_intro (t, x, p) (Q.replace [] th (substitute (t, x, p)))
   (* p[t/x], with new names for bound variables if this is necessary *)
   fun put_in (t, x, p) = substitute (t, x, if free_for (t, x, p) then p else Q.with_new_names (x :: variables_of_term t) p)
+  (* terms for the first variables of a closed theorem (all x1 (... -> (all x2 ...))), all at once. First these variables get the
+     names arg.1, arg.2, ..., so a term with a variable of the theorem is no problem. The premises between the quantifiers, and
+     then the one after the last, come first in the result *)
+  fun values th ts =
+    let
+      fun arg i = "arg." ^ Int.toString i
+      fun open_all _ [] th = (th, [])
+        | open_all i (t :: ts) th =
+            (case S.statement th of
+               Implies (h, _) => let val (th, hs) = open_all i (t :: ts) (use (S.assume h) th) in (th, h :: hs) end
+             | _ => open_all (i + 1) ts (Rules.all_elim (Variable (arg i)) th))
+      val (th, hs) = open_all 1 ts th
+      val th = close (List.tabulate (List.length ts, fn i => arg (i + 1))) (given hs th)
+    in List.foldl (fn (t, th) => Rules.all_elim t th) th ts end
 end;
