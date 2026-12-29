@@ -1,5 +1,7 @@
 #!/bin/sh
 # Check the workshop files in BASE. Usage: run.sh FILE...   (files of this folder, in order)
+# The word "restart" between two files: the files after it run in a new process that loads the state of the first one.
+# This frees the memory that the first files needed: the proofs of class_terms take 3 GB, and 90 MB when they are shared.
 # BASE itself is loaded once and kept as a saved state in $CACHE; it is built again if BASE changed.
 here=$(cd "$(dirname "$0")" && pwd)
 base=${SET_THEORY_PROVER:-/botworkspace/set_theory_prover}
@@ -19,8 +21,21 @@ if [ ! -f "$state" ]; then
     echo "val _ = PolyML.SaveState.saveState \"$state.new\";"
   } | poly -q --error-exit --maxheap 3000 > "$cache/base.log" 2>&1 && mv "$state.new" "$state" || { tail -20 "$cache/base.log"; exit 1; }
 fi
-{
-  echo "val _ = PolyML.SaveState.loadState \"$state\";"
-  for f in "$@"; do echo "val _ = PolyML.use \"$here/$f\";"; done
-  echo 'val _ = print "WORKSHOP_END";'
-} | poly -q --error-exit --maxheap ${MAXHEAP:-3000}
+part="$cache/part_$$.state"
+trap 'rm -f "$part" "$part.ML"' EXIT
+for f in "$@"; do
+  if [ "$f" = restart ]; then
+    echo "val _ = PolyML.shareCommonData (BaseTrees.history, Theorem.all_theorems);"
+    echo "val _ = PolyML.fullGC ();"
+    echo "val _ = PolyML.SaveState.saveState \"$part\";"
+    echo "@@restart"
+  else echo "val _ = PolyML.use \"$here/$f\";"; fi
+done > "$part.ML"
+check() { { echo "val _ = PolyML.SaveState.loadState \"$1\";"; cat; } | poly -q --error-exit --maxheap ${MAXHEAP:-3000}; }
+end='val _ = print "WORKSHOP_END";'
+if grep -q '^@@restart' "$part.ML"; then
+  sed '/^@@restart/,$d' "$part.ML" | check "$state" || exit 1
+  { sed '1,/^@@restart/d' "$part.ML"; echo "$end"; } | check "$part"
+else
+  { cat "$part.ML"; echo "$end"; } | check "$state"
+fi

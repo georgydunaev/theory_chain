@@ -61,6 +61,10 @@ struct
     | merge (x :: xs, y :: ys) =
         (case String.compare (x, y) of
            EQUAL => x :: merge (xs, ys) | LESS => x :: merge (xs, y :: ys) | GREATER => y :: merge (x :: xs, ys))
+  (* the names of a part, if the whole has the same ones: most formulas share the list with their parts *)
+  fun one_of [] zs = zs
+    | one_of (xs :: more) zs = if PolyML.pointerEq (xs, zs) orelse xs = zs then xs else one_of more zs
+  fun merge_shared (xs, ys) = if PolyML.pointerEq (xs, ys) then xs else one_of [xs, ys] (merge (xs, ys))
   fun has x p = List.exists (fn y => y = x) (names p)
 
   val slots = 200003
@@ -91,8 +95,8 @@ struct
             val (f, h, ns) = case v of
                 Bot => (L.False, 0, [])
               | In (a, b) => (L.In (a, b), 0, merge ([a], [b]))
-              | Imp (p, q) => (L.Implies (form p, form q), Int.max (height p, height q), merge (names p, names q))
-              | All (x, p) => (L.Forall (x, form p), height p + 1, List.filter (fn y => y <> x) (names p))
+              | Imp (p, q) => (L.Implies (form p, form q), Int.max (height p, height q), merge_shared (names p, names q))
+              | All (x, p) => (L.Forall (x, form p), height p + 1, one_of [names p] (List.filter (fn y => y <> x) (names p)))
               | Def (d, xs) => (L.Defined (d, xs), 0, List.foldl (fn (x, ys) => merge ([x], ys)) [] xs)
             val _ = count := !count + 1
             val p = F {id = !count, form = f, height = h, names = ns, view = v}
@@ -168,10 +172,17 @@ struct
   (* theorems without assumptions, by the number of the statement *)
   val theorems : (int * Kernel.theorem) list array = Array.array (slots, [])
   fun find p = Option.map #2 (List.find (fn (n, _) => n = id p) (Array.sub (theorems, id p mod slots)))
+  (* The same theorem, with (form p) itself as its statement and no copy of it: p -> p gives p. So the stored theorems
+     share their formulas, and a long proof needs much less memory. *)
+  fun stored_once p th =
+    if PolyML.pointerEq (Kernel.statement th, form p) then th else
+    let val q = form p
+        val i = L.Implies (q, q)
+    in mp th (mp (k q q) (mp (k q i) (s q i q))) end
   fun once p f =
     case find p of
       SOME th => th
-    | NONE => let val th = f () val i = id p mod slots
+    | NONE => let val th = stored_once p (f ()) val i = id p mod slots
               in (Array.update (theorems, i, (id p, th) :: Array.sub (theorems, i)); th) end
 
   fun lift g p th = mp th (k p g)                           (* p  gives  g -> p *)
@@ -492,7 +503,13 @@ struct
   val classes : (B.form * definition) list array = Array.array (4001, [])
   val class_count = ref 0
   fun name_of d t = B.instantiate (B.Free (depth_name d)) t
+  (* only to save time: it is emptied when it is long, because each entry keeps a copy of its formula *)
   val formulas : ((B.form * int) * formula) list array = Array.array (50021, [])
+  val formula_count = ref 0
+  fun remember i entry =
+    (if !formula_count < 50000 then formula_count := !formula_count + 1
+     else (formula_count := 0; Array.modify (fn _ => []) formulas);
+     Array.update (formulas, i, entry :: Array.sub (formulas, i)))
 
   fun tr d p =
     let val i = Word.toInt (Word.mod (hash_form p, 0w50021)) in
@@ -508,7 +525,7 @@ struct
               | B.In (B.Free x, t) => elem x t
               | B.In (s, t) => let val y = depth_name d in ex y (conj (tr (d + 1) (B.Eq (B.Free y, s))) (elem y t)) end
               | B.Meta (m, _) => raise TRANSLATE ("metavariable " ^ m)
-          in (Array.update (formulas, i, ((p, d), q) :: Array.sub (formulas, i)); q) end
+          in (remember i ((p, d), q); q) end
     end
   (* x in t *)
   and elem x t =
@@ -664,7 +681,27 @@ struct
   fun class_terms p =
     let fun term t = case t of B.Abs q => [q] | _ => [] in
       case p of B.In (B.Free x, B.Abs q) => [(x, q)] | B.Imp (a, b) => class_terms a @ class_terms b | _ => [] end
+  (* The laws that nearly every proof uses, for formulas of any length: no part of the formulas is looked at *)
+  fun law p =
+    case view p of
+      Imp (a, c) =>
+        let
+          fun of_negation n =                                  (* a is (n -> falsity) *)
+            case view n of
+              Imp (x, m) =>
+                if same m bot then (if same x c then SOME (known p (fn () => tick (Kernel.double_negation (form x)))) else NONE)
+                else (case view m of
+                    Imp (y, b) => if not (same b bot) then NONE else if same x c then SOME (first x y) else if same y c then SOME (second x y) else NONE
+                  | _ => NONE)
+            | _ => NONE
+        in case (view a, view c) of
+            (_, Imp (q, r)) => if same a r then SOME (known p (fn () => k (form a) (form q))) else
+              (case view a of Imp (n, b) => if same b bot then of_negation n else NONE | _ => NONE)
+          | (Imp (n, b), _) => if same b bot then of_negation n else NONE
+          | _ => NONE end
+    | _ => NONE
   fun direct p =
+    case law (T p) of SOME a => a | NONE =>
     case p of
       B.All q => let val x = fresh () in allI x (direct (B.instantiate (B.Free x) q)) end
     | B.Eq (s, t) => if s = t then let val x = fresh () in allI x (iff_refl (elem x s)) end else raise TRANSLATE "direct: ="
@@ -761,6 +798,18 @@ struct
       val a = attempt (ways @ [fn () => direct p]) []
     in if same (concl a) (T p) then a else raise TRANSLATE "axiom: another statement" end
 
+  (* The theorems of BASE that are translated already. The other tables (store, theorems, formulas) can be emptied between
+     two theorems: then a long proof does not fill the memory. *)
+  val results : (B.form * Kernel.theorem) list array = Array.array (1009, [])
+  fun result p = Option.map #2 (List.find (fn (q, _) => q = p) (Array.sub (results, slot p)))
+  val count_before = ref 0
+  fun forget () =
+    if !count - !count_before < 3000000 then () else
+    let
+      fun empty table = Array.modify (fn _ => []) table
+      val i = index 0w1                                       (* the place of bot, which stays the same formula *)
+    in (empty store; empty theorems; empty formulas; Array.update (store, i, [bot]); count_before := !count) end
+
   (* statements that BASE proves with other axioms *)
   fun own_proof p =
     if p = pairing_statement then SOME (pairing ())
@@ -770,9 +819,10 @@ struct
     let
       val q = T (put_metas ms p)
       fun prove () =
-        case own_proof p of
-          SOME a => a
-        | NONE =>
+        case (own_proof p, result (put_metas ms p)) of
+          (SOME a, _) => a
+        | (_, SOME th) => known q (fn () => th)
+        | _ =>
             (case origin p of
                SOME (D.Instance (source, more)) => reference (List.map (fn (m, xs, r) => (m, xs, put_metas ms r)) more) source
              | SOME (D.Proved (a as D.Seq (_, _, t, _))) =>
@@ -797,7 +847,50 @@ struct
     | D.Gen (x, a) => allI x (translate ms a)
 
   (* the theorem of BASE as a theorem of Stage00 *)
-  fun from_base th = (enter_new_origins (); theorem (reference [] (BasePedestal.concl th)))
+  fun from_base th =
+    let
+      fun has_meta p = case p of
+          B.Meta _ => true | B.Imp (a, b) => has_meta a orelse has_meta b | B.All a => has_meta a
+        | B.In (s, t) => in_term s orelse in_term t | B.Eq (s, t) => in_term s orelse in_term t | B.Bot => false
+      and in_term t = case t of B.Abs p => has_meta p | B.App (_, ts) => List.exists in_term ts | _ => false
+      (* a quick hash: of the outermost signs only *)
+      fun outline 0 _ = 0w1
+        | outline n p =
+            let fun term t = case t of B.Free x => Word.fromInt (String.size x) + 0w5 | B.Bound i => Word.fromInt i + 0w40 | B.Abs q => mix (0w11, outline (n - 1) q) | _ => 0w9
+            in case p of
+                B.Bot => 0w2 | B.In (s, t) => mix (mix (0w3, term s), term t) | B.Eq (s, t) => mix (mix (0w13, term s), term t)
+              | B.Imp (a, b) => mix (mix (0w19, outline (n - 1) a), outline (n - 1) b) | B.All a => mix (0w23, outline (n - 1) a) | B.Meta (m, _) => hash_string m end
+      (* the theorems that a proof refers to, each once. A part without assumptions is looked at once *)
+      fun references a =
+        let
+          (* a part and a theorem can have the same statement: then the theorem is still a reference *)
+          val (parts, theorems) : B.form list array * B.form list array = (Array.array (1009, []), Array.array (1009, []))
+          fun go (D.Seq (hs, p, t, _)) found =
+            let
+              fun inside () =
+                case t of
+                  D.Hyp => found | D.Th _ => p :: found
+                | D.Ap (a, b) => go a (go b found) | D.Lam (_, a) => go a found | D.Gen (_, a) => go a found
+              fun place () = Word.toInt (Word.mod (outline 8 p, 0w1009))
+            in
+              if not (List.null hs) then inside () else
+              let val (i, seen) = (place (), case t of D.Th _ => theorems | _ => parts) in
+                if List.exists (fn q => q = p) (Array.sub (seen, i)) then found
+                else (Array.update (seen, i, p :: Array.sub (seen, i)); inside ()) end
+            end
+        in go a [] end
+      (* first the theorems that p refers to, each as a proof of its own *)
+      fun make p =
+        case result p of
+          SOME th => th
+        | NONE =>
+            let
+              val _ = case origin p of
+                  SOME (D.Proved a) => List.app (fn q => if has_meta q orelse not (Option.isSome (origin q)) then () else ignore (make q)) (references a)
+                | _ => ()
+              val th = theorem (reference [] p)
+            in (Array.update (results, slot p, (p, th) :: Array.sub (results, slot p)); forget (); th) end
+    in (enter_new_origins (); make (BasePedestal.concl th)) end
 end;
 
 structure Translator = TranslatorTo (

@@ -35,8 +35,8 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 - `Stage03/to_stage02.ML`: turns proofs in Stage03 into proofs in Stage02, and further into proofs in Stage00.
 - `Stage03/equality.ML`: the symbol "=" as a defined name, and its rules, also inside other defined names. Need not be
   trusted.
-- `Stage04/THEOREM.md`: class terms `{x | A}` can be added safely: the proof on paper, and what is still missing. Stage04 has
-  no kernel yet, so nothing in it must be trusted.
+- `Stage04/THEOREM.md`: class terms `{x | A}` can be added safely: the proof on paper, the theorem inside Stage00, and what
+  is still missing. Stage04 has no kernel yet, so nothing in it must be trusted.
 - `Stage04/language.ML`: formulas with class terms, and their translation into formulas without them.
 - `Stage04/to_stage03.ML`: proofs with class terms, turned into proofs in Stage03. `Stage04/class_terms_test.ML`: its tests.
 - `Stage00_equality_first_stopped/`: earlier work on a first theorem about `=`, with its own copy of the tools.
@@ -51,3 +51,5 @@ One theorem, in one folder of the workshop (`cd Stage00/workshop`):
     ./check.sh connectives                  # in BASE and in the kernel of Stage00
     ./check.sh deduction base               # only in BASE
     ./check.sh deduction stage01            # also in the kernel of Stage01, with the number of steps
+
+`class_terms` is the longest one: about 15 minutes and 9 GB of memory.
