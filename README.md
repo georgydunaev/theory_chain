@@ -50,13 +50,16 @@ richer theory grew out of it, justified by the one before. The stages are the fo
 - `Stage04/tautology.ML`: propositional steps: a formula from premises, if it follows by propositional logic. Need not be trusted.
 - `SetTheory/relations.ML`: ordered pairs, relations, functions, the value `f(x)`, equal functions, composition. The proofs are
   written in Stage04. `SetTheory/relations_test.ML`: the statements, and an example.
+- `SetTheory/inductive.ML`: the least class closed under given clauses, with induction. `SetTheory/numbers.ML`: natural numbers,
+  induction, and functions defined by recursion. `SetTheory/numbers_test.ML`: the statements, and an example.
+  `SetTheory/tools.ML`: small steps for the proofs in this folder.
 - `Stage04/to_stage03.ML`: proofs with class terms, turned into proofs in Stage03.
 - `Stage00_equality_first_stopped/`: earlier work on a first theorem about `=`, with its own copy of the tools.
 
 ## Check
 
     ./check.sh             # everything; stops at the first failure, with a status other than 0
-    ./check.sh kernels     # only the tests of the kernels: about a second
+    ./check.sh kernels     # only the tests of the kernels and SetTheory: less than a minute
 
 One theorem, in one folder of the workshop (`cd Stage00/workshop`):
 

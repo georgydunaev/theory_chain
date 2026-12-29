@@ -26,7 +26,7 @@ P=../Stage04
 kernel_test SetTheory ../Stage00/kernel.ML ../Stage01/kernel.ML ../Stage01/to_stage00.ML ../Stage01/kernel_test.ML \
   ../Stage01/derived.ML ../Stage02/kernel.ML ../Stage02/to_stage01.ML ../Stage03/kernel.ML ../Stage03/equality.ML \
   $P/language.ML $P/kernel.ML $P/rules.ML $P/tautology.ML $P/equality.ML $P/named_terms.ML $P/to_stage03.ML $P/without_names.ML \
-  relations.ML relations_test.ML
+  tools.ML relations.ML inductive.ML numbers.ML relations_test.ML numbers_test.ML
 [ "$1" = kernels ] && exit 0
 workshop() {       # COMMAND of Stage00/workshop, with its arguments
   echo "@@$*"
