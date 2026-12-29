@@ -30,6 +30,10 @@ struct
     fun continuous (f, r, o') = every_in f [x, y, z] (Implies (less r (z, At o' (x, y)), smaller (f, r, o') (x, y, z)))
     fun operation_laws (f, r, o') = [compared (f, r), transitive (f, r), dense (f, r)] @
       List.map (fn law => law (f, r, o')) [closed, commutes, associates, keeps_order, continuous]
+    (* for two operations, s for + and m for *: x * (y + z) and x * y + x * z; each of them is at most the other *)
+    fun both_sides (s, m) (x, y, z) = (At m (x, At s (y, z)), At s (At m (x, y), At m (x, z)))
+    fun distributes (f, r, s, m) =
+      let val (one, two) = both_sides (s, m) (x, y, z) in every_in f [x, y, z] (And (le r (one, two), le r (two, one))) end
     fun neutral (f, r, o') x = And (In (x, f), every_in f [y] (Equal (At o' (y, x), y)))
 
     (* the theorems, for all f, r, o, a, b, c, x, y, from operation_laws (f, r, o) *)
@@ -53,16 +57,13 @@ struct
   end
 end;
 
-functor CutOperations (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
-                       val definitions : Kernel.theorem list) :
-sig
-  (* every operation_names (chain (operation_laws (f, r, o)) p) for each p of combined_laws *)
-  val combined : S.theorem list
-end =
+(* the assumptions operation_laws (f, r, o) for the variables f, r, o, and small steps with them. name: the name of the variable o *)
+functor CutOperationRules (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
+                           val definitions : Kernel.theorem list val name : Terms.variable) =
 struct
   structure Tools = Tools (structure Before = Before structure S = S val definitions = definitions)
   open Terms S Tools.Rules Tools Names ArithmeticNames CutNames CutOperationNames
-  val [f, r, o', a, b, c, u, w, x, y, z] = List.map Variable ["f", "r", "o", "a", "b", "c", "u", "w", "x", "y", "z"]
+  val [f, r, o', a, b, c, u, w, x, y, z] = List.map Variable ["f", "r", name, "a", "b", "c", "u", "w", "x", "y", "z"]
   val set = N.element_is_set
   fun is p th = Q.replace [] th p
   fun from p proof = discharge p (proof (assume p))
@@ -124,7 +125,17 @@ struct
       val th = use one (is (Implies (less (term z, value (term s, term t)), smaller (f, r, o') (term s, term t, term z))) (on continuing [s, t, z]))
       val u' = Variable u
     in take u th (fn h => proof (u', part h (In (u', f))) (part h (Or (less (u', term s), least u'))) (part h (less (term z, value (u', term t))))) end
+end;
 
+functor CutOperations (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
+                       val definitions : Kernel.theorem list) :
+sig
+  (* every operation_names (chain (operation_laws (f, r, o)) p) for each p of combined_laws *)
+  val combined : S.theorem list
+end =
+struct
+  structure R = CutOperationRules (structure Before = Before structure S = S val definitions = definitions val name = "o")
+  open Terms S R.Tools.Rules R.Tools Names ArithmeticNames CutNames CutOperationNames R
   val (cut_a, cut_b, cut_c) = (Cut (f, r) a, Cut (f, r) b, Cut (f, r) c)
   fun inside_f (a, cut) x = by [all_elim x (is (Forall ("x", Implies (In (Variable "x", a), In (Variable "x", f)))) (part cut (Inside (a, f))))]
     (Implies (In (x, a), In (x, f)))

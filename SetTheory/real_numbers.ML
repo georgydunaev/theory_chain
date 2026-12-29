@@ -54,6 +54,7 @@ sig
   (* the laws of cut_operations.ML for the two operations on fractions *)
   val sum_of_fractions : S.theorem list
   val product_of_fractions : S.theorem list
+  val fractions_distribute : S.theorem                     (* distributes (Fractions, ByValue, FractionSum, FractionProduct) *)
   (* every law_names p, for each p of sum_laws and product_laws *)
   val sum_of_reals : S.theorem list
   val product_of_reals : S.theorem list
@@ -329,6 +330,37 @@ struct
   val sum_of_fractions = sum_for FractionSum
   val (product_for, one_unit) = laws_of product
   val product_of_fractions = product_for FractionProduct
+  val fractions_distribute =
+    let
+      val (s, m) = (#name sum, #name product)
+      val (sum_law, product_law) = (value_law sum, value_law product)
+      val distributes_here = is (distributes (Fractions, order, s, m)) (every [x_parts, y_parts, z_parts]
+        (let val (one, two) = both_sides (s, m) (x, y, z) in And (below (one, two), below (two, one)) end)
+        (fn [i1, i2, _, i3, i4, _, i5, i6, _] => fn goal =>
+          let
+            val known = [i1, i2, i3, i4, i5, i6]
+            val [X', Y', Z'] = [(A, B), (C, D), (EE, G)]
+            fun fraction (r, s) = pair (t r, t s)
+            (* the equation for an operation and two fractions, and its result *)
+            fun result ({shape, ...} : operation) th ((a, b), (c, d)) =
+              (law th (List.map (number_in known) [a, b, c, d]) (List.map t [a, b, c, d]), (shape (a, b, c, d), b ** d))
+            val (e1, yz) = result sum sum_law (Y', Z')
+            val (e2, left) = result product product_law (X', yz)
+            val (e3, xy) = result product product_law (X', Y')
+            val (e4, xz) = result product product_law (X', Z')
+            val (e5, right) = result sum sum_law (xy, xz)
+            fun at_most (l, r) =
+              let
+                val (u, v) = (#1 l ** #2 r, #1 r ** #2 l)
+                val less = Q.replace [equation known (u, v)] (reflexive [number_in known u] [t u]) (AtMost p (t u, t v))
+              in by [less, parts_law (List.map (number_in known) [#1 l, #2 l, #1 r, #2 r]) (t (#1 l), t (#2 l)) (t (#1 r), t (#2 r))]
+                   (below (fraction l, fraction r)) end
+            val two = and_intro (at_most (left, right)) (at_most (right, left))
+            val (one, one', one'') = (fraction X', fraction Y', fraction Z')
+            val whole = follow [Q.equal [e1] (At m (one, At s (one', one'')), At m (one, fraction yz)), e2]
+            val whole' = follow [Q.equal [e3, e4] (At s (At m (one, one'), At m (one, one'')), At s (fraction xy, fraction xz)), e5]
+          in Q.replace [whole, whole'] two goal end))
+    in finished (distributes (Fractions, ByValue, FractionSum, FractionProduct), distributes_here) end
   val sum_of_reals = for_reals (sum_of_fractions, FractionSum, zero_unit) sum_laws
   val product_of_reals = for_reals (product_of_fractions, FractionProduct, one_unit) product_laws
 end;
