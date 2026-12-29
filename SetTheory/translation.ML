@@ -329,4 +329,120 @@ struct
               in term (Abstract (i, p)) (fn n => y_of 5 [n, i, p, kr] (n, Abstract (i, p), Is (n, i, kr)) [values class_formula [n, i, kr]])
                    (fn known => by (values class_exists [n3, i, kr] :: kind_facts @ known) (proves Nil (Some (n3, Is (n3, i, kr)))))
                    (fn known => by (values class_named [kn, n3, i, kr] :: known) (two_ways (Cons (Is (n3, i, kr), Nil)) (Eq (kn, n3), Is (kn, i, kr)))) known end) end] end
+
+  (* ---- x2 is x with the term s for i. From e, "n3 is s", follows (w iff z), where y and z are the translations of x and x2, and
+          w is y with n3 for i ---- *)
+  val [kz1, kw1] = [v "k.z", v "k.w"]
+  fun goal_body (k, n, x, x2, i, e) (y, z, w) =
+    And (Set y, And (Set z, And (tx (k, n, x, y), And (tx (k, n, x2, z), And (In (w, f), And (put (n3, i) (y, w), two_ways (Cons (e, Nil)) (w, z)))))))
+  fun goal_for t = Exists ("k.y", Exists ("k.z", Exists ("k.w", goal_body t (ky, kz1, kw1))))
+  fun put_body ts = case ts of
+      [s, i, k, x, x2] => Forall ("k.e", Implies (described (s, ke), for_kind k (goal_for (fo, n1, x, x2, i, ke),
+        Forall ("k.m", Implies (new kn, Implies (differ (kn, n3), goal_for (te, kn, x, x2, i, ke)))))))
+    | _ => raise Fail "translated put"
+  fun give t (y, z, w) th =
+    let val (y', z', w') = (ky, kz1, kw1)
+    in witness (y, "k.y", Exists ("k.z", Exists ("k.w", goal_body t (y', z', w'))))
+         (witness (z, "k.z", Exists ("k.w", goal_body t (y, z', w'))) (witness (w, "k.w", goal_body t (y, z, w')) th)) end
+  fun take_three name c proof =
+    take ("k.y" ^ name) c (fn h => take ("k.z" ^ name) h (fn h => take ("k.w" ^ name) h (proof (v ("k.y" ^ name), v ("k.z" ^ name), v ("k.w" ^ name)))))
+  val translated_put_v =
+    let
+      val list = Cons (ke, Nil)
+      (* what is known about s and e *)
+      fun start known =
+        let val known = users [i] (assume (described (s, ke)) :: E4.code_is_set name_sets te :: name_sets @ known)
+            val known = learn_new (te, n3, s, ke) (learn (te, n3, s, ke) known)
+            fun not_in n = values none_free [n, ke]
+        in values one_list [ke] :: not_in n1 :: not_in n2 :: known end
+      (* j is not free in e, since it is not free in s *)
+      fun captured known j = 
+        let val th = use (by known (tx (te, n3, s, ke))) (values absent_v [tuple [te, n3, s, ke]])
+        in by (values (from_tuple absent_body [te, n3, s, ke] (th :: known)) [j] :: known) (nf_of (j, ke)) end
+      fun result known t (y, z, w) more = give t (y, z, w) (by (more @ sets_of [y, z, w] @ known) (goal_body t (y, z, w)))
+      fun use_put known (k, n, x, x2) name proof =
+        let
+          val h = by (values (from_tuple put_body [s, i, k, x, x2] (E4.code_is_set known k :: known)) [ke] :: kind_facts @ known)
+                    (if k = fo then goal_for (fo, n1, x, x2, i, ke) else Forall ("k.m", Implies (new kn, Implies (differ (kn, n3), goal_for (te, kn, x, x2, i, ke)))))
+          val h = if k = fo then h else by (values h [n] :: new_facts @ known) (goal_for (k, n, x, x2, i, ke))
+        in take_three name h (fn (y, z, w) => fn h =>
+             let val known = h :: sets_of [w] @ known
+             in proof ((y, z, w), learn (k, n, x, y) (learn (k, n, x2, z) known)) end) end
+      fun done (k, x, x2) known th =
+        to_tuple put_body [s, i, k, x, x2] (List.map (E4.code_is_set known) [s, i, k, x, x2]) (generalisation "k.e" (discharge (described (s, ke)) th))
+      fun no_kind other = implied other (fn h => h)
+      fun formula_step (x, x2) proof known =
+        let val known = start known
+            val t = (fo, n1, x, x2, i, ke)
+            val th = proof t known
+        in done (fo, x, x2) known (by (th :: kind_facts) (for_kind fo (goal_for t, Forall ("k.m", Implies (new kn, Implies (differ (kn, n3), goal_for (te, kn, x, x2, i, ke))))))) end
+      fun name_step (x, x2) proof known =                  (* for each name kn *)
+        let val t = (te, kn, x, x2, i, ke)
+            val more = [assume (new kn), assume (differ (kn, n3)), set_from w kn, values new_differs [kn, i], implied (Equal (n3, kn)) Q.symmetric]
+        in generalisation "k.m" (discharge (new kn) (discharge (differ (kn, n3)) (proof t (more @ known)))) end
+      fun term_step (x, x2) proof known =
+        let val known = start known
+            val th = name_step (x, x2) proof known
+        in done (te, x, x2) known (by (th :: kind_facts) (for_kind te (goal_for (fo, n1, x, x2, i, ke), statement th))) end
+      fun clause_y number ts t known = E4.clause_of translation number ts t known
+      (* x does not change *)
+      fun unchanged known =
+        let
+          val known = start known
+          val about = E4.absent_to_expression known (i, k, p)
+          fun same (kind, n) known =                       (* (k = kind) is known *)
+            let
+              val k_is = by known (Equal (k, kind))
+              val there = Q.replace [k_is] (by known (absent (i, k, p))) (absent (i, kind, p))
+              val here = Q.replace [k_is] about (is_a kind p)
+              val known = here :: E4.code_is_set known kind :: known
+              val all = from_tuple exists_body [kind, p] (use here (values exists_v [Ordered (kind, p)]) :: known)
+              val some = by ((if kind = fo then all else values (by (all :: kind_facts) (every_name (fn n => some_y (te, n, p)))) [n]) :: kind_facts @ known) (some_y (kind, n, p))
+              val y = v "k.y1"
+            in take "k.y1" some (fn h =>
+                 let val known = learn (kind, n, p, y) (h :: known)
+                     val th = use (by known (tx (kind, n, p, y))) (values absent_v [tuple [kind, n, p, y]])
+                     val free = by (values (from_tuple absent_body [kind, n, p, y] (th :: known)) [i] :: there :: known) (nf_of (i, y))
+                     val known = free :: known
+                 in result known (kind, n, p, p, i, ke) (y, y, y) [values put_unchanged [n3, i, y], values same_itself [list, y]] end) end
+          val one = implied (Equal (k, fo)) (fn h => same (fo, n1) (h :: known))
+          val two = implied (Equal (k, te)) (fn h => name_step (p, p) (fn _ => fn known => same (te, kn) known) (h :: known))
+        in done (k, p, p) known (and_intro one two) end
+    in over_tuples [a, b, c, i, j] E4.put put_body
+      [unchanged,
+       term_step (i, s) (fn t => fn known =>
+         let
+           val (y, w) = (Eq (kn, i), Eq (kn, n3))
+           val known = sets_of [y, w] @ values eq_formula [kn, i] :: values eq_formula [kn, n3] :: known
+           val names = values (by known (names_for (s, ke))) [kn]
+           val z = v "k.z1"
+         in take "k.z1" (by (names :: known) (Exists ("k.y", And (Set ky, And (tx (te, kn, s, ky), two_ways list (Eq (kn, n3), ky)))))) (fn h =>
+              let val known = h :: known
+              in result (learn (te, kn, s, z) known) t (y, z, w) [clause_y 4 [kn, i] [te, kn, i, y] known, values eq_put_right [n3, kn, i]] end) end),
+       formula_step (Member (a, b), Member (a1, b1)) (fn t => fn known =>
+         use_put known (te, n1, a, a1) "1" (fn ((y, z, u), known) => use_put known (te, n2, b, b1) "2" (fn ((y', z', u'), known) =>
+           let val (ay, az, au) = (At (y, y'), At (z, z'), At (u, u'))
+               val known = sets_of [ay, az, au] @ values at_formula [y, y'] :: values at_formula [z, z'] :: values at_formula [u, u'] :: known
+           in result known t (ay, az, au) [clause_y 1 [a, b, y, y'] [fo, n1, Member (a, b), ay] known, clause_y 1 [a1, b1, z, z'] [fo, n1, Member (a1, b1), az] known,
+                values at_put [n3, i, y, u, y', u'], values at_ways [list, u, z, u', z']] end))),
+       formula_step (To (p, q), To (p1, q1)) (fn t => fn known =>
+         use_put known (fo, n1, p, p1) "1" (fn ((y, z, u), known) => use_put known (fo, n1, q, q1) "2" (fn ((y', z', u'), known) =>
+           let val made = (To (y, y'), To (z, z'), To (u, u'))
+           in result known t made [formula known (T (V u, V u')), E4.code_is_set known (#1 made), E4.code_is_set known (#2 made),
+                clause_y 2 [p, q, y, y'] [fo, n1, To (p, q), #1 made] known, clause_y 2 [p1, q1, z, z'] [fo, n1, To (p1, q1), #2 made] known,
+                values put_to [n3, i, y, y', u, u'], values same_to [list, u, u', z, z']] end))),
+       formula_step (All (j, p), All (j, p1)) (fn t => fn known =>
+         let val known = users [j] known val known = values none_free [j, ke] :: captured known j :: known
+         in use_put known (fo, n1, p, p1) "1" (fn ((y, z, u), known) =>
+           let val made = (All (j, y), All (j, z), All (j, u))
+           in result known t made [formula known (A (j, V u)), E4.code_is_set known (#1 made), E4.code_is_set known (#2 made),
+                clause_y 3 [j, p, y] [fo, n1, All (j, p), #1 made] known, clause_y 3 [j, p1, z] [fo, n1, All (j, p1), #2 made] known,
+                values put_all [n3, i, j, y, u], values same_all [list, j, u, z]] end) end),
+       term_step (Abstract (j, p), Abstract (j, p1)) (fn t => fn known =>
+         let val known = users [j] known val known = values none_free [j, ke] :: captured known j :: known
+         in use_put known (fo, n1, p, p1) "1" (fn ((y, z, u), known) =>
+           let val made = (Is (kn, j, y), Is (kn, j, z), Is (kn, j, u))
+               val known = List.map (fn x => values class_formula [kn, j, x]) [y, z, u] @ sets_of [#1 made, #2 made, #3 made] @ known
+           in result known t made [clause_y 5 [kn, j, p, y] [te, kn, Abstract (j, p), #1 made] known, clause_y 5 [kn, j, p1, z] [te, kn, Abstract (j, p1), #2 made] known,
+                values class_put [n3, i, kn, j, y, u], values class_same [list, kn, j, u, z]] end) end)] end
 end;

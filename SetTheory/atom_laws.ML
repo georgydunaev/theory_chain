@@ -119,6 +119,12 @@ struct
         val known = members known [(n0, i), (n0, j), (n0, z)]
         val (_, th) = put_in known (z, i) [(n0, i), (n0, j)] [] (same n0 (i, j))
     in into_put (z, i) (eq_meaning known (i, j), eq_meaning known (z, j)) th end)
+  (* (i = j) with z for j *)
+  val eq_put_right = law ["k.z", "i", "j"] (i_j @ [In (z, w), differ (n0, z), differ (z, n0), differ (j, n0), differ (i, j)]) (fn known =>
+    let val known = fixed @ known
+        val known = members known [(n0, i), (n0, j), (n0, z)]
+        val (_, th) = put_in known (z, j) [(n0, i), (n0, j)] [] (same n0 (i, j))
+    in into_put (z, j) (eq_meaning known (i, j), eq_meaning known (i, z)) th end)
 
   (* th is about k, and the goal is the same about z, from the assumption (z = k) *)
   fun turn_to k th goal = Q.replace [Q.symmetric (assume (Equal (v "k.z", k)))] th goal
