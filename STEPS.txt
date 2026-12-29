@@ -207,10 +207,10 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
      Needs:   3.3 with the order. No new axiom. But without the axiom of infinity (3.4) a real number need not be a set, so
               there is no class of all real numbers, and theorems speak about families of them.
      Theorem: each family of real numbers with an upper bound has a least upper bound.
-     Note:    done for real numbers that are not negative: SetTheory/order.ML, cuts.ML, fractions.ML. Addition
+     Note:    done. For real numbers that are not negative: SetTheory/order.ML, cuts.ML, fractions.ML. Addition
               and multiplication: cut_operations.ML, sums.ML, real_numbers.ML, distributive.ML. Subtraction:
               cut_difference.ML, subtraction.ML. Negative numbers: signed.ML, with the laws of +, * and the order.
-              Division: reciprocal.ML, division.ML. Not done: least upper bounds for families with negative numbers.
+              Division: reciprocal.ML, division.ML. Least upper bounds for all real numbers: bounds.ML.
 
 
 4. THE SYSTEM SPEAKS ABOUT ITSELF

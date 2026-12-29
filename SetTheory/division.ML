@@ -99,8 +99,6 @@ struct
   (* ---- x * (1 / x) = 1 ---- *)
   val [P1, P2, Q1, Q2] = List.map N [part1, part2, inv part1, inv part2]
   val known_parts = [in_part1, in_part2, in_inv1, in_inv2] @ known
-  (* (a, b) = (a - b, b - a) *)
-  val as_parts = equal_by known_parts ((A, B), (P1, P2)) (follow [turned balance1, equation known_parts (B ++ P1, P1 ++ B)])
   (* one of the parts is 0; u: the other one, e: x and 1 / x with u, 1 / u and 0; single is 1 as a number *)
   val times_over = cuts ["a", "b"] (from (Not (Equal (x_pair, zero_term))) (fn not_zero =>
     let
