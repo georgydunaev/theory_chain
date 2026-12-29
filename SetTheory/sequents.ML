@@ -1,68 +1,7 @@
 (* theory_chain/SetTheory/sequents.ML: the theorem that justifies Stage01 (2.2 in ../STEPS.txt), proved in Stage04. Load after
-   quantifiers.ML. Untrusted: each step is made by S.
+   natural.ML. Untrusted: each step is made by S.
 
-   The definitions are those of ../Stage00/workshop/deduction/logic.ML. The proof on paper is in ../Stage01/THEOREM.md. *)
-structure SequentNames =
-struct
-  local
-    open Terms Names Symbols CodeNames QuantifierNames
-    val v = Variable
-    val (i, p, q, r, l, m) = (v "i", v "p", v "q", v "r", v "l", v "m")
-    fun all_of ps = case List.rev ps of last :: rest => List.foldl And last rest | [] => Not False
-    fun clause xs side premises result : Clauses.clause = {variables = xs, side = all_of side, premises = premises, result = result}
-    fun ins c ts = List.map (fn t => In (t, c)) ts
-    val x = "seq.x"
-  in
-    (* finite lists of formulas *)
-    fun list_clauses f = [clause [] [] [] Nil, clause ["p", "l"] (ins f [p]) [l] (Cons (p, l))]
-    (* (x, l): the formula x occurs in the list l. ls: the class of lists *)
-    fun occurs_clauses (f, ls) =
-      [clause ["p", "l"] (ins f [p] @ ins ls [l]) [] (Ordered (p, Cons (p, l))),
-       clause ["p", "q", "l"] (ins f [p, q] @ ins ls [l]) [Ordered (p, l)] (Ordered (p, Cons (q, l)))]
-    (* each formula in l is in m, and: the variable i is free in no formula in l. f: the class of formulas. oc, nf: the classes
-       "occurs in", "not free" *)
-    fun each_formula f l oc p = Forall (x, Implies (In (v x, f), Implies (In (Ordered (v x, l), oc), p)))
-    fun contained (f, oc) (l, m) = each_formula f l oc (In (Ordered (v x, m), oc))
-    fun free_in_none (f, oc, nf) (i, l) = each_formula f l oc (In (Ordered (i, v x), nf))
-    (* (l, x): x is provable from the assumptions in the list l, by the rules in ../Stage01/kernel.ML. s: the axioms of set
-       theory. The first six clauses are the axioms of Stage00 *)
-    fun sequent_clauses (w, f, nf, ff, su) (ls, oc, s) =
-      let
-        fun at_list ({variables, side, premises, result} : Clauses.clause) : Clauses.clause =
-          {variables = "l" :: variables, side = And (In (l, ls), side), premises = premises, result = Ordered (l, result)}
-        val all = proof_clauses (w, f, nf, ff, su) (s, w)
-      in List.map at_list (List.take (all, 4) @ [List.nth (all, 5), List.nth (all, 6)]) @
-         [clause ["l", "p"] (ins ls [l] @ ins f [p] @ [In (Ordered (p, l), oc)]) [] (Ordered (l, p)),
-          clause ["l", "p", "q"] (ins ls [l] @ ins f [p, q]) [Ordered (l, p), Ordered (l, To (p, q))] (Ordered (l, q)),
-          clause ["l", "i", "p"] (ins ls [l] @ ins w [i] @ ins f [p] @ [free_in_none (f, oc, nf) (i, l)]) [Ordered (l, p)] (Ordered (l, All (i, p))),
-          clause ["l", "p", "q"] (ins ls [l] @ ins f [p, q]) [Ordered (Cons (p, l), q)] (Ordered (l, To (p, q))),
-          clause ["l", "m", "p"] (ins ls [l, m] @ ins f [p] @ [contained (f, oc) (l, m)]) [Ordered (l, p)] (Ordered (m, p))] end
-    (* (l, (x, y)): the translation: y is (an -> (... -> (a1 -> x))) for the list l = a1, ..., an *)
-    fun implication_clauses (f, ls) =
-      [clause ["p"] (ins f [p]) [] (Triple (Nil, p, p)),
-       clause ["p", "l", "q", "r"] (ins f [p] @ ins ls [l] @ ins f [q, r]) [Triple (l, To (p, q), r)] (Triple (Cons (p, l), q, r))]
-
-    local
-      val (w, f, nf, ff, su, ls, oc, s) = (v "w", v "f", v "nf", v "ff", v "su", v "ls", v "oc", v "s")
-      val lists = symbol "lists" ["f"] (Clauses.Least (list_clauses f))
-      val occurs = symbol "occurs" ["f", "ls"] (Clauses.Least (occurs_clauses (f, ls)))
-      val sequents = symbol "sequents" ["w", "f", "nf", "ff", "su", "ls", "oc", "s"] (Clauses.Least (sequent_clauses (w, f, nf, ff, su) (ls, oc, s)))
-      val implication = symbol "implication" ["f", "ls"] (Clauses.Least (implication_clauses (f, ls)))
-    in
-      fun Lists f = lists [f]
-      fun Occurs (f, ls) = occurs [f, ls]
-      fun Sequents (w, f, nf, ff, su) (ls, oc, s) = sequents [w, f, nf, ff, su, ls, oc, s]
-      fun Implication (f, ls) = implication [f, ls]
-    end
-    (* the logic of Stage01, and the translation, for the formulas with variables from w *)
-    fun Stage01Theorems w s =
-      let val f = QFormulas w
-          val ls = Lists f
-      in Sequents (w, f, NotFree w, FreeFor (w, f, NotFree w), Substitution (w, f)) (ls, Occurs (f, ls), s) end
-    fun Translated w = Implication (QFormulas w, Lists (QFormulas w))
-  end
-end;
-
+   The definitions are in natural.ML. The proof on paper is in ../Stage01/THEOREM.md. *)
 functor SequentTheorems (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
                          val definitions : Kernel.theorem list) :
 sig
@@ -76,41 +15,16 @@ sig
   val nothing_new : S.theorem
 end =
 struct
-  (* the names k.l, k.x, ... are for variables of the statements that are proved by induction. No clause uses them *)
   structure QT = Quantifiers (structure Before = Before structure S = S val definitions = definitions)
-  structure H = Hilbert (structure Before = Before structure S = S val definitions = definitions)
-  structure C = Codes (structure Before = Before structure S = S val definitions = definitions)
-  structure X = Relations (structure Before = Before structure S = S val definitions = definitions)
-  structure I = Inductive (structure Before = Before structure S = S val definitions = definitions)
-  open Terms S Names H QuantifierNames SequentNames
-  val (nf, ff, su, s, ls, oc, im, pr, sq) = (v "nf", v "ff", v "su", v "s", v "ls", v "oc", v "im", v "pr", v "sq")
-  val (j, r, l, m) = (v "j", v "r", v "l", v "m")
-  val (x, y, z) = (v "k.x", v "k.y", v "k.z")
-  val base = (w, f, nf, ff, su)
-  fun formula_in t = In (t, f)
-  fun list_in t = In (t, ls)
-
+  structure M = Natural (structure Before = Before structure S = S val definitions = definitions)
+  open Terms S M.H.Tools.Rules M Names M.H QuantifierNames SequentNames
+  val (im, pr, kl) = (v "im", v "pr", v "k.l")
   val theorems = I.assumed pr (proof_clauses base (s, w))
   val lists = I.assumed ls (list_clauses f)
   val occurs = I.assumed oc (occurs_clauses (f, ls))
   val implication = I.assumed im (implication_clauses (f, ls))
   val sequents = I.assumed sq (sequent_clauses base (ls, oc, s))
 
-  (* ---- sets ---- *)
-  fun code_set n ts = values (List.nth (C.sets, n)) ts
-  fun set_from c t = discharge (In (t, c)) (N.element_is_set (assume (In (t, c))))
-  (* for variables in f, ls or w: they are sets *)
-  fun sets_of ts = List.concat (List.map (fn t => [set_from f t, set_from ls t, set_from w t]) ts)
-  fun pair_set (s, t) = is (chain [Set s, Set t] (Set (Ordered (s, t)))) (N.ordered_is_set (s, t))
-  fun triple_set (s, t, r) = [pair_set (t, r), pair_set (s, Ordered (t, r))]
-  fun pair_parts (s, t) (s', t') =
-    is (chain [Set s, Set t, Set s', Set t', Equal (Ordered (s, t), Ordered (s', t'))] (And (Equal (s, s'), Equal (t, t'))))
-      (values X.ordered_equal [s, t, s', t'])
-  (* the parts of equal triples of sets *)
-  fun triple_parts (s, t, r) (s', t', r') =
-    [pair_set (t, r), pair_set (t', r'), pair_parts (s, Ordered (t, r)) (s', Ordered (t', r')), pair_parts (t, r) (t', r')]
-  fun codes_law name ts = values (#2 (valOf (List.find (fn (n, _) => n = name) (C.equal_parts @ C.different)))) ts
-  fun turned (s, t) = discharge (Equal (s, t)) (Q.symmetric (assume (Equal (s, t))))
   fun cons_list (p, l) = by [values (List.nth (#closed lists, 1)) [p, l], code_set 6 [p, l], set_from f p, set_from ls l]
     (chain [formula_in p, list_in l] (list_in (Cons (p, l))))
   val nil_list = by [List.nth (#closed lists, 0), code_set 5 []] (list_in Nil)
@@ -222,25 +136,15 @@ struct
   fun mp known l (c, d) th th' =
     by (values mp_holds [l, term c, term d] :: formula known c :: formula known d :: th :: th' :: known) (holds (l, term d))
 
-  (* ---- induction over pairs (l, x) of sets ---- *)
-  val (kl, ks, kt) = (v "k.l", v "k.s", v "k.t")
-  fun of_pair body z = Forall ("k.s", Forall ("k.t", chain [Set ks, Set kt, Equal (z, Ordered (ks, kt))] (body (ks, kt))))
-  (* th: body (s, t). known: s and t are sets *)
-  fun to_pair body (s, t) known th =
-    let
-      val hyps = [Set ks, Set kt, Equal (Ordered (s, t), Ordered (ks, kt))]
-      val equal = by (pair_parts (s, t) (ks, kt) :: List.map assume hyps @ known) (And (Equal (s, ks), Equal (t, kt)))
-    in close ["k.s", "k.t"] (given hyps (Q.replace [and_left equal, and_right equal] th (body (ks, kt)))) end
-  fun from_pair body (s, t) known =
-    let val h = by known (of_pair body (Ordered (s, t)))
-    in by (values h [s, t] :: Q.reflexive (Ordered (s, t)) :: sets_of [s, t] @ known) (body (s, t)) end
-  fun over_pairs relation clauses body steps =
-    let val goals = #goals relation ("z", of_pair body (v "z"))
-    in #induction relation ("z", of_pair body (v "z")) (ListPair.mapEq (fn (goal, step) => prove goal step) (goals, steps)) end
+  (* the same for pairs *)
+  fun list_body body ts = case ts of [s, t] => body (s, t) | _ => raise Fail "a pair"
+  fun to_pair body (s, t) known th = to_tuple (list_body body) [s, t] known th
+  fun from_pair body (s, t) known = from_tuple (list_body body) [s, t] known
+  fun over_pairs relation body steps = over_tuples [l, x] relation (list_body body) steps
 
   (* ---- the assumptions of the list ---- *)
   fun occurring (x, l) = And (In (x, f), And (In (l, ls), holds (l, x)))
-  val occurring_pairs = over_pairs occurs (occurs_clauses (f, ls)) occurring
+  val occurring_pairs = over_pairs occurs occurring
     [fn known =>
        let val th = by_theorem known l (T (V p, V p)) (#identity (pr_logic known) (V p))
            val th = to_cons (p, l, p) known th
@@ -324,7 +228,7 @@ struct
       (* the axiom with number n in proof_clauses *)
       fun axiom n ts c known = result (l, c) known (by_theorem known l c (#rule (pr_logic known) n ts c known))
       fun there t known = let val h = from_pair correct t known in h end
-    in over_pairs sequents sequent_clauses_here correct
+    in over_pairs sequents correct
       [axiom 0 [p] cp, axiom 1 [p, q] (T (cp, T (cq, cp))), axiom 2 [p, q, r] (T (T (cp, T (cq, cr)), T (T (cp, cq), T (cp, cr)))),
        axiom 3 [p] (T (T (T (cp, B), B), cp)), axiom 5 [i, j, p, q] (T (A (i, cp), cq)),
        axiom 6 [i, p, q] (T (A (i, T (cp, cq)), T (cp, A (i, cq)))),
@@ -369,11 +273,7 @@ struct
 
   (* ---- the classes for the variables: one after the other, first those whose definitions use the others. So each class is put
      in while the classes in it are still variables, and the terms stay small ---- *)
-  fun without [] th = th
-    | without (h :: hs) th = (case statement th of Implies (p, _) => without hs (use (is p h) th) | _ => raise Fail "without")
-  fun with_class (c, class, clauses, facts) th =
-    without facts (values (generalisation c (given (Clauses.hypotheses (v c) clauses) th)) [class])
-  val classes = List.map (fn (c, class, clauses) => (c, class, clauses, I.defined class clauses)) [("sq", Sequents base (ls, oc, s), sequent_clauses_here), ("pr", Proofs base (s, w), proof_clauses base (s, w)),
+  val classes = List.map meaning [("sq", Sequents base (ls, oc, s), sequent_clauses_here), ("pr", Proofs base (s, w), proof_clauses base (s, w)),
     ("im", Implication (f, ls), implication_clauses (f, ls)), ("oc", Occurs (f, ls), occurs_clauses (f, ls)), ("ls", Lists f, list_clauses f)]
   (* the other classes occur in no assumption but formula_rules, all_rule *)
   fun for_classes ws th =

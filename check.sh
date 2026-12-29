@@ -43,7 +43,9 @@ set_theory numbers.ML codes.ML codes_test.ML hilbert.ML provable.ML provable_tes
 jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML quantifiers_test.ML &
 jobs="$jobs $!"
-set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML sequents.ML sequents_test.ML &
+set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML sequents.ML sequents_test.ML &
+jobs="$jobs $!"
+set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML replacement_test.ML &
 jobs="$jobs $!"
 # the tests above run at the same time; wait for each, and stop if one failed
 failed=0
