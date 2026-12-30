@@ -531,4 +531,111 @@ struct
   val ten = List.tabulate (10, fn n => n)
   val goods_other = List.map good_other ten
   val goods_same = List.map good_same ten
+
+  (* ==== the translation, for the list L of what is proved in Stage01 and the list y of what is proved in Stage00 ====
+     kept n: the facts with the number n are in y too. chained: for each sequent (l, p) of L, (l => p) is a theorem of y *)
+  val copied_facts = [0, 1, 2, 3, 9]
+  val tx = v "tr.x"
+  val [vt0, vt1, vt2] = List.map v ["tr.v.0", "tr.v.1", "tr.v.2"]
+  fun with_fact n t = Ordered (number n, t)
+  fun kept n (L, y) = Forall ("tr.x", Implies (Set tx, Implies (occ (with_fact n tx, L), occ (with_fact n tx, y))))
+  fun proved_chains (l, p) y = Forall ("tr.v.2", Implies (Set vt2, Implies (is_chain (l, p, vt2), occ (with_fact Stage00Rules.theorem vt2, y))))
+  fun chained (L, y) = every ["tr.v.0", "tr.v.1"] (chain [Set vt0, Set vt1, occ (with_fact 8 (Ordered (vt0, vt1)), L)] (proved_chains (vt0, vt1) y))
+  val [y1v, y2v] = List.map v ["tr.y1'", "tr.y2'"]
+  val L_vars = ["tr.l", "tr.y1'", "tr.y2'"]
+  fun fact_is_set n t t_set = by [pair_set (number n, t), number_set n, t_set] (Set (with_fact n t))
+  (* t is r or it is in L *)
+  fun new_or_old (t, r) (t_set, r_set, l_set) h = cut [t_set, r_set, l_set, h] (values Lists_.in_cons [t, r, L0])
+  fun parts_equal (n, s) (m, t) e s_set t_set = by [pair_parts (number n, s) (number m, t), number_set n, number_set m, e, s_set, t_set] (Equal (s, t))
+  (* from the lists L and y1 to longer ones. r: the new fact in L. third: from an equation with it *)
+  fun kept_step n (r, r_set, l_set) (before_it, ext) third =
+    let
+      val t = with_fact n tx
+      val t_set = fact_is_set n tx (assume (Set tx))
+      val h = occ (t, Cons (r, L0))
+      val goal = occ (t, y2v)
+      val e = Equal (t, r)
+      val first = discharge e (is goal (third (assume (Set tx)) (assume e)))
+      val h' = occ (t, L0)
+      val later = discharge h' (moved ext t t_set (cut [assume (Set tx), assume h'] (values before_it [tx])))
+    in is (kept n (Cons (r, L0), y2v)) (close ["tr.x"] (given [Set tx, h] (by [new_or_old (t, r) (t_set, r_set, l_set) (assume h), first, later] goal))) end
+  fun chained_step (r, r_set, l_set) (before_it, ext) third =
+    let
+      val t = with_fact 8 (Ordered (vt0, vt1))
+      val sets = List.map (assume o Set) [vt0, vt1]
+      val pair = by (pair_set (vt0, vt1) :: sets) (Set (Ordered (vt0, vt1)))
+      val t_set = fact_is_set 8 (Ordered (vt0, vt1)) pair
+      val h = occ (t, Cons (r, L0))
+      val goal = proved_chains (vt0, vt1) y2v
+      val e = Equal (t, r)
+      val first = discharge e (is goal (third (pair, sets) (assume e)))
+      val h' = occ (t, L0)
+      val z_set = assume (Set vt2)
+      val hyps = [Set vt2, is_chain (vt0, vt1, vt2)]
+      val later = discharge h' (is goal (close ["tr.v.2"] (given hyps (moved ext (with_fact Stage00Rules.theorem vt2) (fact_is_set Stage00Rules.theorem vt2 z_set)
+        (cut (List.map assume hyps) (values (is (proved_chains (vt0, vt1) y1v) (cut (sets @ [assume h']) (values before_it [vt0, vt1]))) [vt2]))))))
+    in is (chained (Cons (r, L0), y2v)) (close ["tr.v.0", "tr.v.1"] (given [Set vt0, Set vt1, h] (by [new_or_old (t, r) (t_set, r_set, l_set) (assume h), first, later] goal))) end
+  (* k, r, L, y1, y2: the new fact (k, r) has another number *)
+  fun other_number n old step new =
+    let
+      val hyps = [Set number_v, Set r0, Set L0, Not (Equal (number n, number_v)), extends (y1v, y2v), old]
+      val known = List.map assume hyps
+      val r = Ordered (number_v, r0)
+      val r_set = by (pair_set (number_v, r0) :: known) (Set r)
+      fun third t t_set e goal = by [by [pair_parts (number n, t) (number_v, r0), number_set n, t_set, e, hd known, List.nth (known, 1), List.nth (known, 3)] False] goal
+    in close (["tr.k", "tr.r"] @ L_vars) (given hyps (is (new r) (step (r, r_set, List.nth (known, 2)) (List.nth (known, 5), List.nth (known, 4)) third))) end
+  val kept_other = List.map (fn n => (n, other_number n (kept n (L0, y1v)) (fn r => fn before_it => fn third =>
+    kept_step n r before_it (fn t_set => fn e => third tx t_set e (occ (with_fact n tx, y2v)))) (fn r => kept n (Cons (r, L0), y2v)))) copied_facts
+  val chained_other = other_number 8 (chained (L0, y1v)) (fn r => fn before_it => fn third =>
+    chained_step r before_it (fn (pair, _) => fn e => third (Ordered (vt0, vt1)) pair e (proved_chains (vt0, vt1) y2v))) (fn r => chained (Cons (r, L0), y2v))
+  (* r, L, y1, y2 *)
+  val kept_same = List.map (fn n =>
+    let
+      val r = with_fact n r0
+      val hyps = [Set r0, Set L0, extends (y1v, y2v), kept n (L0, y1v), occ (r, y2v)]
+      val known = List.map assume hyps
+      val th = kept_step n (r, fact_is_set n r0 (hd known), List.nth (known, 1)) (List.nth (known, 3), List.nth (known, 2)) (fn t_set => fn e =>
+        Q.replace [turn (parts_equal (n, tx) (n, r0) e t_set (hd known))] (List.last known) (occ (with_fact n tx, y2v)))
+    in (n, close ("tr.r" :: L_vars) (given hyps th)) end) copied_facts
+  (* l, p, L, y1, y2 *)
+  val chained_same =
+    let
+      val (l0, p0) = (v "tr.w.0", v "tr.w.1")
+      val r = with_fact 8 (Ordered (l0, p0))
+      val hyps = [Set l0, Set p0, Set L0, extends (y1v, y2v), chained (L0, y1v), proved_chains (l0, p0) y2v]
+      val known = List.map assume hyps
+      val pair0 = by (pair_set (l0, p0) :: known) (Set (Ordered (l0, p0)))
+      val th = chained_step (r, fact_is_set 8 (Ordered (l0, p0)) pair0, List.nth (known, 2)) (List.nth (known, 4), List.nth (known, 3)) (fn (pair, sets) => fn e =>
+        let val both = by (pair_parts (vt0, vt1) (l0, p0) :: parts_equal (8, Ordered (vt0, vt1)) (8, Ordered (l0, p0)) e pair pair0 :: sets @ known) (And (Equal (vt0, l0), Equal (vt1, p0)))
+        in Q.replace [turn (and_left both), turn (and_right both)] (List.last known) (proved_chains (vt0, vt1) y2v) end)
+    in close (["tr.w.0", "tr.w.1"] @ L_vars) (given hyps th) end
+  (* what holds for the formulas of l in L, holds in y too. vars, l, L, y *)
+  fun carry_law (family as {f, vars} : family) (n, part) =
+    let
+      val hyps = List.map (Set o v) vars @ [all_in family (vl, L0), kept n (L0, y1v)]
+      val known = List.map assume hyps
+      val here = [Set te, occ (te, vl)]
+      val hs = List.map assume here
+      val [in_l, all_kept] = List.drop (known, List.length vars)
+      val part_set = by (pair_set (v "i", te) :: hd hs :: known) (Set (part te))
+      val th = cut [part_set, cut hs (values in_l [te])] (values all_kept [part te])
+    in close (vars @ ["l", "tr.l", "tr.y1'"]) (given hyps (is (all_in family (vl, y1v)) (generalisation "tr.e" (given here th)))) end
+  val carry_formula = carry_law as_formula (0, fn e => e)
+  val carry_free = carry_law as_not_free (1, fn e => Ordered (v "i", e))
+  (* vars, d, l, y: the other direction of split_law *)
+  fun join_law (family as {f, vars} : family) =
+    let
+      val hyps = List.map (Set o v) vars @ [Set vd, Set vl, occ (f vd, yv), all_in family (vl, yv)]
+      val known = List.map assume hyps
+      val [d_set, l_set, first, rest] = List.drop (known, List.length vars)
+      val h = occ (te, cons_v (vd, vl))
+      val either = cut [assume (Set te), d_set, l_set, assume h] (values Lists_.in_cons [te, vd, vl])
+      val e = Equal (te, vd)
+      val one = discharge e (Q.replace [turn (assume e)] first (occ (f te, yv)))
+      val two = use (assume (Set te)) (values rest [te])
+    in close (vars @ ["d", "l", "tr.y"]) (given hyps (is (all_in family (cons_v (vd, vl), yv)) (generalisation "tr.e" (given [Set te, h] (by [either, one, two] (occ (f te, yv))))))) end
+  val [join_formula, join_free, join_itself] = List.map join_law [as_formula, as_not_free, itself]
+  (* nothing is in the empty list. t: a set *)
+  fun not_there (t, t_set) goal = let val h = occ (t, Nil) in discharge h (by [cut [t_set] (values Lists_.not_in_nil [t]), assume h] goal) end
+  fun none_in (family as {f, ...} : family) y = is (all_in family (nil_v, y)) (generalisation "tr.e" (discharge (Set te) (not_there (te, assume (Set te)) (occ (f te, y)))))
 end;
