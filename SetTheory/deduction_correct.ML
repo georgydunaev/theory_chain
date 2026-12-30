@@ -443,4 +443,92 @@ struct
      step_law_for (38, [], [], [], [], [(cons (xp, xl), xq, "z")], "z"),
      step_law_for (39, [xp], [(about_inside, K (v D.inside_name), xl, [])], [], [(Formulas_of, xl), (Formulas_of, xm)], [(xl, xp, "z")], "z3"),
      lift_step (40, [xp])]
+
+  (* ==== what is known for each fact in the list L of what a correct proof in Stage01 proves ====
+     prop n ps L: for the fact with the number n and the parts ps. It says that the program for formulas works, and that the laws for lists hold *)
+  val any_list = "tr.l0"
+  fun laws_of l = substitute (value l, any_list, list_laws (X any_list))
+  fun good_list l L = [laws_of l, all_in as_formula (value l, L)]
+  fun not_free_for i : family = {f = fn e => Ordered (number 1, Ordered (i, e)), vars = []}
+  fun prop n ps L =
+    case (n, ps) of
+      (0, [p]) => [works p] | (1, [_, p]) => [works p] | (2, [_, _, p]) => [works p] | (3, [_, _, _, q]) => [works q] | (9, [p]) => [works p]
+    | (4, [l]) => good_list l L
+    | (5, [p, l]) => good_list l L @ [occ (value p, value l)]
+    | (6, [i, l]) => [all_in (not_free_for (value i)) (value l, L)]
+    | (7, [l, m]) => good_list m L @ [all_in itself (value l, value m)]
+    | (8, [l, p]) => good_list l L @ [works p]
+    | _ => raise Fail "prop"
+  val part_counts = [1, 2, 3, 4, 1, 2, 2, 2, 2, 1]
+  fun numbered prefix count = List.tabulate (count, fn i => prefix ^ Int.toString i)
+  fun fact_term n xs = value (C (n, Tr.tuple (List.map X xs)))
+  fun all_good n L =
+    let val xs = numbered "tr.v." (List.nth (part_counts, n))
+    in every xs (chain (List.map (Set o v) xs @ [occ (fact_term n xs, L)]) (conj (prop n (List.map X xs) L))) end
+  fun numbers_differ (m, n) =
+    if m < n then less (m, n) else let val e = Equal (number m, number n) in discharge e (by [less (n, m), turn (assume e)] False) end
+  (* ext: extends (L, L'). From prop n ps L to prop n ps L' *)
+  fun grown (L, L') ext n ps sets ths =
+    ListPair.mapEq (fn (th, (old, new)) =>
+        if old = new then is new th
+        else case (n, ps) of
+            (6, [i, l]) => is new (cut [set_of_value sets i, is old th, ext] (values moves_free [value i, value l, L, L']))
+          | (_, _) => let val l = case (n, ps) of (4, [l]) => l | (5, [_, l]) => l | (7, [_, m]) => m | (8, [l, _]) => l | _ => raise Fail "grown"
+                      in is new (cut [is old th, ext] (values moves_formula [value l, L, L'])) end)
+      (ths, ListPair.zipEq (prop n ps L, prop n ps L'))
+  (* the list L gets one more fact r. third: what is known if a fact with the number n is r *)
+  val r0 = v "tr.r" and L0 = v "tr.l"
+  fun good_longer n known (r, L) L_good third =
+    let
+      val xs = numbered "tr.v." (List.nth (part_counts, n))
+      val ps = List.map X xs
+      val sets = List.map (assume o Set o v) xs
+      val L' = Cons (r, L)
+      val fact = fact_term n xs
+      val fact_set = set_of_value sets (C (n, Tr.tuple ps))
+      val h = occ (fact, L')
+      val e = Equal (fact, r)
+      val goal = conj (prop n ps L')
+      val either = cut [fact_set, by known (Set r), by known (Set L), assume h] (values Lists_.in_cons [fact, r, L])
+      val ext = cut [by known (Set r), by known (Set L)] (values extends_cons [r, L])
+      val first = discharge e (is goal (third (xs, ps, sets, ext) (assume e)))
+      val h' = occ (fact, L)
+      val before_it = cut (sets @ [assume h']) (values L_good (List.map v xs))
+      val later = discharge h' (is goal (join (grown (L, L') ext n ps sets (split before_it (List.length (prop n ps L))))))
+    in is (all_good n L') (close xs (given (List.map (Set o v) xs @ [h]) (by [either, first, later] goal))) end
+  val number_v = v "tr.k"
+  (* k, r, L: the fact (k, r) has another number than n *)
+  fun good_other n =
+    let
+      val hyps = [Set number_v, Set r0, Set L0, Not (Equal (number n, number_v)), all_good n L0]
+      val known = List.map assume hyps
+      val r = Ordered (number_v, r0)
+      val here = by [pair_set (number_v, r0), hd known, List.nth (known, 1)] (Set r) :: known
+      val th = good_longer n here (r, L0) (List.last known) (fn (xs, ps, sets, _) => fn e =>
+        let val parts_set = set_of_value sets (Tr.tuple ps)
+        in by [by (pair_parts (number n, value (Tr.tuple ps)) (number_v, r0) :: number_set n :: parts_set :: e :: here) False] (conj (prop n ps (Cons (r, L0)))) end)
+    in close ["tr.k", "tr.r", "tr.l"] (given hyps th) end
+  (* the parts, L: the new fact has the number n, and prop holds for its parts *)
+  fun good_same n =
+    let
+      val ws = numbered "tr.w." (List.nth (part_counts, n))
+      val qs = List.map X ws
+      val r = fact_term n ws
+      val hyps = List.map (Set o v) ws @ [Set L0, all_good n L0] @ prop n qs L0
+      val known = List.map assume hyps
+      val w_sets = List.take (known, List.length ws)
+      val rest = List.drop (known, List.length ws)
+      val here = set_of_value w_sets (C (n, Tr.tuple qs)) :: known
+      val th = good_longer n here (r, L0) (List.nth (rest, 1)) (fn (xs, ps, sets, ext) => fn e =>
+        let
+          val (vts, ts) = (List.map v xs, List.map v ws)
+          val both = by (pair_parts (number n, value (Tr.tuple ps)) (number n, value (Tr.tuple qs)) :: number_set n :: e ::
+            [set_of_value sets (Tr.tuple ps), set_of_value w_sets (Tr.tuple qs)]) (Equal (value (Tr.tuple ps), value (Tr.tuple qs)))
+          val equal = List.map (fn (x, t) => by (both :: tuple_parts vts ts @ tuple_sets vts @ tuple_sets ts @ sets @ w_sets) (Equal (x, t))) (ListPair.zipEq (vts, ts))
+          val new = join (grown (L0, Cons (r, L0)) ext n qs w_sets (List.drop (rest, 2)))
+        in Q.replace (List.map turn equal) new (conj (prop n ps (Cons (r, L0)))) end)
+    in close (ws @ ["tr.l"]) (given hyps th) end
+  val ten = List.tabulate (10, fn n => n)
+  val goods_other = List.map good_other ten
+  val goods_same = List.map good_same ten
 end;
