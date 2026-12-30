@@ -86,7 +86,7 @@ jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML programs.ML programs_test.ML &
 jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML proof_lists.ML programs.ML checker.ML checker_test.ML \
-  complete.ML complete_test.ML &
+  correct_proofs.ML complete.ML complete_test.ML &
 jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   axioms.ML proof_lists.ML programs.ML checker.ML stage_checkers.ML stage_checkers_test.ML &
@@ -95,7 +95,7 @@ set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML 
   axioms.ML proof_lists.ML programs.ML checker.ML stage_checkers.ML stage04_checker_test.ML &
 jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
-  axioms.ML proof_lists.ML programs.ML checker.ML complete.ML stage_checkers.ML stage_complete.ML stage_complete_test.ML stages_complete_test.ML &
+  axioms.ML proof_lists.ML programs.ML checker.ML correct_proofs.ML complete.ML stage_checkers.ML stage_complete.ML stage_complete_test.ML stages_complete_test.ML &
 jobs="$jobs $!"
 # the tests above run at the same time; wait for each, and stop if one failed
 failed=0
@@ -104,7 +104,10 @@ for job in $jobs; do wait "$job" || failed=1; done
 (set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   class_laws.ML atom_laws.ML translation.ML class_terms.ML nothing_new.ML nothing_new_test.ML) || failed=1
 (set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
-  axioms.ML proof_lists.ML programs.ML checker.ML complete.ML stage_checkers.ML stage_complete.ML stage_complete_test.ML stage04_complete_test.ML) || failed=1
+  axioms.ML proof_lists.ML programs.ML checker.ML correct_proofs.ML complete.ML stage_checkers.ML stage_complete.ML stage_complete_test.ML stage04_complete_test.ML) || failed=1
+(set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
+  axioms.ML proof_lists.ML programs.ML checker.ML correct_proofs.ML complete.ML stage_checkers.ML translator.ML writers.ML \
+  translator_correct.ML translator_test.ML) || failed=1
 [ $failed = 0 ] || { echo KERNEL_TESTS_FAILED; exit 1; }
 [ "$1" = kernels ] && exit 0
 workshop() {       # COMMAND of Stage00/workshop, with its arguments

@@ -103,10 +103,15 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   run on a proof that uses the axiom of the empty set.
   `SetTheory/stage04_checker_test.ML`: the statement for Stage04, a small proof that the program accepts, and the theorem that
   follows from this run.
-  `SetTheory/complete.ML`: the converse for any list of rules: if x follows from the rules, then the program accepts a proof of
-  x. `SetTheory/complete_test.ML`: this for a small list of rules.
+  `SetTheory/complete.ML`: the converse for any list of rules: the program accepts each correct proof, and if x follows from the rules,
+  then there is a correct proof of x. `SetTheory/complete_test.ML`: this for a small list of rules.
   `SetTheory/stage_complete.ML`: the rules of `stage_checkers.ML` prove each theorem of the stage, so the program accepts a proof
   of each. `SetTheory/stage_complete_test.ML`, `stages_complete_test.ML`, `stage04_complete_test.ML`: the statements.
+  `SetTheory/correct_proofs.ML`: what a list of steps for the checker is in which no step is wrong, and what it proves.
+  `SetTheory/translator.ML`: a program that turns proofs in Stage02 into proofs in Stage01. `SetTheory/writers.ML`: tools for proofs
+  about programs that write proofs. `SetTheory/translator_correct.ML`: the theorem that the result of this program is always correct:
+  for each correct proof in Stage02 it gives a correct proof in Stage01 of the same theorems. `SetTheory/translator_test.ML`: the
+  statements, and the translation of a small proof.
   `SetTheory/natural.ML`: the coded logic of Stage01, and tools for proofs about it.
   `SetTheory/hilbert.ML`: small proofs in the coded logics.
   `SetTheory/tools.ML`: small steps for the proofs in this folder. `SetTheory/tools_test.ML`: definitions keep the variables of

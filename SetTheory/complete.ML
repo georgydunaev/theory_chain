@@ -1,14 +1,14 @@
 (* theory_chain/SetTheory/complete.ML: the checker accepts a proof of each code that follows from its rules, proved in Stage04. Load
-   after checker.ML. Untrusted: each step is made by S.
+   after checker.ML and correct_proofs.ML. Untrusted: each step is made by S.
 
    checker.ML proves that all codes in the result of the checker follow from the rules. Here is the reverse. By proof_lists.ML each
-   code that follows occurs in a proof list. By induction over proof lists, each of them is the result of the checker for some list
-   of steps. The programs are large terms, so the proofs are for variables in their place, as in Checker.checker_result. *)
+   code that follows occurs in a proof list. Each proof list is what a correct list of steps proves (correct_proofs.ML), and for a
+   correct list of steps this is also the result of the checker. The programs are large terms, so the proofs are for variables in their place, as in Checker.checker_result. *)
 functor CompleteChecker (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
                          val definitions : Kernel.theorem list) =
 struct
   structure C = Checker (structure Before = Before structure S = S val definitions = definitions)
-  open Terms S C.P.M.H.Tools.Rules C.P.M Names C.P.M.H CodeNames QuantifierNames ProgramNames ProofNames CheckerNames C.P C
+  open Terms S C.P.M.H.Tools.Rules C.P.M Names C.P.M.H CodeNames QuantifierNames ProgramNames ProofNames CheckerNames CorrectNames C.P C
   fun apply hyps ts th = List.foldl (fn (h, th) => use h th) (values th ts) hyps
   val sets_known = [assume (Set lookup), assume (Set step_var), assume (Set loop_var)]
   fun variable x = Set_tree (v x)
@@ -75,11 +75,15 @@ struct
     in Exists ("m.y", Exists ("m.s", And (Set y, And (Set s, And (In (Triple (coded (checker rules), s, y), result), In (Ordered (x, y), listed_in)))))) end
   fun proved_is_checked rules =
     Forall ("m.x", Implies (In (v "m.x", Clauses.Least (List.map rule_clause rules)), accepted_by rules (Results, Listed) (v "m.x")))
-  fun complete_law rules =
+  (* s, l: the checker gives l for the steps s, if the steps are correct and prove l *)
+  fun correct_is_accepted rules =
+    let val (s, l) = (v "m.s", v "m.y")
+    in every ["m.s", "m.y"] (chain [Set s, Set l, In (Ordered (s, l), CorrectSteps rules)] (In (Triple (coded (checker rules), s, l), Results))) end
+  fun accepted_law rules =
     let
-      val clauses = List.map rule_clause rules
-      val proof_clauses = proof_list_clauses oc clauses
-      val lists = I.assumed d proof_clauses
+      val cd = v "pf.d"
+      val step_clauses = correct_clauses oc rules
+      val correct = I.assumed cd step_clauses
       val w = width rules
       val numbers_here = numbers
       val programs = rule_programs rules
@@ -146,11 +150,9 @@ struct
       val does_loop = does (coded (loop_with (Any step_var)), loop_var)
       fun does_rule k = does_for (digits_of k) (coded (rule_of k), step_var)
 
-      (* ---- each proof list is the result for some steps ---- *)
-      val s = v "m.s"
+      (* ---- the loop gives what the steps prove ---- *)
       fun loop_gives s z = gives (loop_var, Ordered (loop_var, s), z)
-      fun body z s = And (Set s, loop_gives s z)
-      fun has_steps z = Exists ("m.s", body z s)
+      fun body ts = case ts of [s, z] => loop_gives s z | _ => raise Fail "accepted_law"
       fun loop_runs known inner_step steps =
         let
           val input = Pair_tree (Program (Any loop_var), steps)
@@ -159,42 +161,43 @@ struct
         in (y, apply [th] [tree_term input, tree_term y] (assume does_loop)) end
       fun nothing _ =
         let val (_, th) = loop_runs [] ((Nothing, no_parts_set), fn _ => raise Fail "complete") nil_tree
-        in witness (Nil, "m.s", body Nil s) (by [code_set 5 [], is (loop_gives Nil Nil) th] (body Nil Nil)) end
-      val l = v "pf.l"
+        in to_tuple body [Nil, Nil] [code_set 5 []] (is (loop_gives Nil Nil) th) end
+      val (s, l) = (v "pf.s", v "pf.l")
       fun one_step (k, rule as {variables, different, premises, result}) known =
         let
           val sets = List.map (fn x => by known (Set (v x))) variables
-          val l_set = use (by known (In (l, d))) (set_from d l)
+          val (s_set, l_set) = (by known (Set s), by known (Set l))
+          val inner = from_tuple body [s, l] (s_set :: l_set :: known)
           val differ = List.map (fn (a, b) => by known (Not (Equal (value a, value b)))) different
-          val occurring = List.concat (List.map (fn a => [by known (Set (value a)), by known (In (Ordered (value a, l), oc))]) premises)
-          val values_tree = tuple_tree (List.map variable variables)
           fun tree_is_set t = case t of
               Number n => number_set n | Nothing => no_parts_set | Set_tree t => by (l_set :: sets @ numbers_in [rule]) (Set t)
             | Pair_tree (a, b) => by [pair_set (tree_term a, tree_term b), tree_is_set a, tree_is_set b] (Set (tree_term t))
             | Program _ => raise Fail "complete"
+          fun value_set a = is (Set (value a)) (tree_is_set (rule_tree a))
+          val occurring = List.concat (List.map (fn a => [value_set a, by known (In (Ordered (value a, l), oc))]) premises)
+          val values_tree = tuple_tree (List.map variable variables)
           val longer = Cons (value result, l)
-        in take "m.s" (by known (has_steps l)) (fn h =>
-             let
-               val (s_set, inner) = (and_left h, and_right h)
-               val steps = cons_tree (Pair_tree (digits_of k, values_tree), Set_tree s)
-               fun step_runs x =
-                 let val (y, th) = rule_runs rule (Set_tree l) (l_set :: sets @ differ) occurring (digits_of k)
-                 in (y, apply (List.map tree_is_set [values_tree, Set_tree l, y] @ [th]) (List.map tree_term [values_tree, Set_tree l, y]) (assume (does_rule k))) end
-               val (_, th) = loop_runs (s_set :: l_set :: sets) ((Set_tree l, inner), step_runs) steps
-               val steps_set = by [pair_set (tree_term (Number 6), Ordered (tree_term (Pair_tree (digits_of k, values_tree)), s)), number_set 6,
-                 pair_set (tree_term (Pair_tree (digits_of k, values_tree)), s), s_set, tree_is_set (Pair_tree (digits_of k, values_tree))] (Set (tree_term steps))
-             in witness (tree_term steps, "m.s", body longer s) (by [steps_set, is (loop_gives (tree_term steps) longer) th] (body longer (tree_term steps))) end) end
-      val all_have_steps = #induction lists ("pf.z", has_steps (v "pf.z")) (ListPair.mapEq (fn (goal, proof) => prove goal proof)
-        (#goals lists ("pf.z", has_steps (v "pf.z")), nothing :: List.map one_step (ListPair.zip (rule_numbers, rules))))
+          val one = Pair_tree (digits_of k, values_tree)
+          val steps = cons_tree (one, Set_tree s)
+          fun step_runs x =
+            let val (y, th) = rule_runs rule (Set_tree l) (l_set :: sets @ differ) occurring (digits_of k)
+            in (y, apply (List.map tree_is_set [values_tree, Set_tree l, y] @ [th]) (List.map tree_term [values_tree, Set_tree l, y]) (assume (does_rule k))) end
+          val (_, th) = loop_runs (s_set :: l_set :: sets) ((Set_tree l, is (gives (loop_var, Ordered (loop_var, s), l)) inner), step_runs) steps
+          val steps_set = by [code_set 6 [tree_term one, s], s_set, tree_is_set one] (Set (Cons (tree_term one, s)))
+          val longer_set = by [code_set 6 [value result, l], value_set result, l_set] (Set longer)
+        in to_tuple body [Cons (step_term w (k, rule), s), longer] [steps_set, longer_set] (is (loop_gives (Cons (step_term w (k, rule), s)) longer) th) end
+      val all_steps = over_tuples [v "m.s", v "m.y"] correct body (nothing :: List.map one_step (ListPair.zip (rule_numbers, rules)))
       (* the checker starts the loop *)
-      val z = v "m.y"
-      fun checked z s prog = And (Set s, gives (prog, s, z))
+      val (s, z) = (v "m.s", v "m.y")
+      val hyps = [Set s, Set z, In (Ordered (s, z), cd)]
       val start = again (Const loop_var, Input)
-      val all_checked = close ["m.y"] (discharge (In (z, d)) (take "m.s" (use (assume (In (z, d))) (values all_have_steps [z])) (fn h =>
-        let
-          val known = and_left h :: use (assume (In (z, d))) (set_from d z) :: sets_known @ numbers_here
-          val (_, th) = run_program {known = known, unfold = fn _ => fn _ => fn _ => (Set_tree z, and_right h)} [Any loop_var] start (Set_tree s)
-        in witness (s, "m.s", checked z s (coded start)) (by [and_left h, th] (checked z s (coded start))) end)))
+      fun checked prog = every ["m.s", "m.y"] (chain hyps (gives (prog, s, z)))
+      val all_checked = close ["m.s", "m.y"] (given hyps
+        (let
+           val known = List.map assume hyps
+           val inner = from_tuple body [s, z] (use (List.last known) (values all_steps [Ordered (s, z)]) :: known)
+           val (_, th) = run_program {known = known @ sets_known @ numbers_here, unfold = fn _ => fn _ => fn _ => (Set_tree z, inner)} [Any loop_var] start (Set_tree s)
+         in th end))
       (* the programs for the variables *)
       val th = List.foldl (fn (k, th) => cut (step_does k, discharge (does_rule k) th)) all_checked rule_numbers
       val loop = coded (loop_with (Any step_var))
@@ -206,21 +209,73 @@ struct
       val th = cut (by [] nothing_above, discharge nothing_above th)
       val th = List.foldl cut (values (close ["m.k"] (given [Set lookup, does_look] th)) [Look]) [look_set, trivial Look]
       val Check = coded (checker rules)
-      val all_checked = is (Forall ("m.y", Implies (In (z, d), Exists ("m.s", checked z s Check)))) th
+      val th = about_results (is (checked Check) th)
+      val th = List.foldl (fn (m, th) => with_class m th) th (List.map M.meaning [("pf.d", Clauses.Least step_clauses, step_clauses), ("pf.oc", Listed, listed_clauses)])
+    in is (correct_is_accepted rules) th end
+
+  (* for each x that follows from the rules there are correct steps s that prove a list y in which x occurs *)
+  fun proved_by_steps rules x =
+    let val (s, y) = (v "m.s", v "m.y")
+    in Exists ("m.y", Exists ("m.s", And (Set y, And (Set s, And (In (Ordered (s, y), CorrectSteps rules), In (Ordered (x, y), Listed)))))) end
+  fun steps_law rules =
+    let
+      val clauses = List.map rule_clause rules
+      val proof_clauses = proof_list_clauses oc clauses
+      val lists = I.assumed d proof_clauses
+      val cd = v "pf.cd"
+      val step_clauses = correct_clauses oc rules
+      val correct = I.assumed cd step_clauses
+      val w = width rules
+      val (s, l) = (v "m.s", v "pf.l")
+      fun body z s = And (Set s, In (Ordered (s, z), cd))
+      fun has_steps z = Exists ("m.s", body z s)
+      fun nothing _ = witness (Nil, "m.s", body Nil s)
+        (by [code_set 5 [], List.nth (#closed correct, 0), pair_set (Nil, Nil)] (body Nil Nil))
+      fun one_step (k, rule as {variables, premises, result, ...}) known =
+        let
+          val sets = List.map (fn x => by known (Set (v x))) variables
+          val l_set = use (by known (In (l, d))) (set_from d l)
+          val numbers_here = numbers_in [rule]
+          fun tree_is_set t = case t of
+              Number n => number_set n | Nothing => no_parts_set | Set_tree t => by (sets @ numbers_here) (Set t)
+            | Pair_tree (a, b) => by [pair_set (tree_term a, tree_term b), tree_is_set a, tree_is_set b] (Set (tree_term t))
+            | Program _ => raise Fail "steps_law"
+          val one = Pair_tree (digits_tree (digits w k), tuple_tree (List.map variable variables))
+          val (step, longer) = (step_term w (k, rule), Cons (value result, l))
+          val longer_set = by known (Set longer)
+        in take "m.s" (by known (has_steps l)) (fn h =>
+             let
+               val steps = Cons (step, s)
+               val steps_set = by [code_set 6 [step, s], is (Set step) (tree_is_set one), and_left h] (Set steps)
+               val pair = by [pair_set (steps, longer), steps_set, longer_set] (Set (Ordered (steps, longer)))
+               val th = by (values (List.nth (#closed correct, k + 1)) (List.map v variables @ [s, l]) :: pair :: h :: l_set :: known) (In (Ordered (steps, longer), cd))
+             in witness (steps, "m.s", body longer s) (by [steps_set, th] (body longer steps)) end) end
+      val all_have_steps = #induction lists ("pf.z", has_steps (v "pf.z")) (ListPair.mapEq (fn (goal, proof) => prove goal proof)
+        (#goals lists ("pf.z", has_steps (v "pf.z")), nothing :: List.map one_step (ListPair.zip (List.tabulate (List.length rules, fn k => k), rules))))
       (* x is in a proof list *)
-      val x = v "m.x"
+      val (x, z) = (v "m.x", v "m.y")
       val here = Lists_.here
       val {complete, ...} = Lists_.laws clauses
       val hyp = In (x, here)
       fun in_list y = And (In (y, d), In (Ordered (x, y), oc))
       val in_some_list = is (Exists ("m.y", in_list z)) (use (assume hyp) (values (complete ()) [x]))
-      val goal = accepted_by rules (ev, oc) x
-      val th = close ["m.x"] (discharge hyp (take "m.y" in_some_list (fn h => take "m.s" (use (and_left h) (values all_checked [z])) (fn h' =>
-        let fun body (y, s) = And (Set y, And (Set s, And (gives (Check, s, y), In (Ordered (x, y), oc))))
+      val th = close ["m.x"] (discharge hyp (take "m.y" in_some_list (fn h => take "m.s" (use (and_left h) (values all_have_steps [z])) (fn h' =>
+        let fun body (y, s) = And (Set y, And (Set s, And (In (Ordered (s, y), cd), In (Ordered (x, y), oc))))
         in witness (z, "m.y", Exists ("m.s", body (z, s))) (witness (s, "m.s", body (z, s))
              (by [use (and_left h) (set_from d z), h, h'] (body (z, s)))) end))))
-      val th = about_results th
       val th = List.foldl (fn (m, th) => with_class m th) th (List.map M.meaning
-        [("pf.c", Clauses.Least clauses, clauses), ("pf.d", Clauses.Least proof_clauses, proof_clauses), ("pf.oc", Listed, listed_clauses)])
-    in is (proved_is_checked rules) th end
+        [("pf.c", Clauses.Least clauses, clauses), ("pf.d", Clauses.Least proof_clauses, proof_clauses),
+         ("pf.cd", Clauses.Least step_clauses, step_clauses), ("pf.oc", Listed, listed_clauses)])
+    in is (Forall ("m.x", Implies (In (x, Clauses.Least clauses), proved_by_steps rules x))) th end
+
+  (* both together. steps, accepted: the two theorems for these rules *)
+  fun complete_from rules (steps, accepted) =
+    let
+      val (x, s, y) = (v "m.x", v "m.s", v "m.y")
+      val hyp = In (x, Clauses.Least (List.map rule_clause rules))
+      val some = is (proved_by_steps rules x) (use (assume hyp) (values steps [x]))
+      fun body (y, s) = And (Set y, And (Set s, And (In (Triple (coded (checker rules), s, y), Results), In (Ordered (x, y), Listed))))
+    in is (proved_is_checked rules) (close ["m.x"] (discharge hyp (take "m.y" some (fn h => take "m.s" h (fn h =>
+         witness (y, "m.y", Exists ("m.s", body (y, s))) (witness (s, "m.s", body (y, s)) (by [h, values accepted [s, y]] (body (y, s))))))))) end
+  fun complete_law rules = complete_from rules (steps_law rules, accepted_law rules)
 end;

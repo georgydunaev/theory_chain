@@ -519,7 +519,8 @@ struct
           | NONE => if c = No_parts then Nothing else
               case c of
                   Variable _ => Set_tree c
-                | _ => let fun find n = if n > 100 then raise Fail "run_program: a constant that is not known" else if c = number n then Number n else find (n + 1) in find 0 end
+                | _ => let fun find n = if n > 100 then (if List.exists (fn h => statement h = Set c) known then Set_tree c
+                                      else raise Fail "run_program: a constant that is not known") else if c = number n then Number n else find (n + 1) in find 0 end
       (* two trees are different *)
       fun differ (s, t) =
         let val (e, e') = (Equal (tree_term s, tree_term t), Equal (tree_term t, tree_term s))
