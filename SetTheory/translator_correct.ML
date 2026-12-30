@@ -143,7 +143,7 @@ struct
 
   (* s, l: for a correct proof s of what is in l, by the rules of Stage02, the program gives a correct proof by the rules of Stage01 of all
      that is in l but the facts "y is x with some a replaced by b" *)
-  val translator_correct = Common.translator_correct (ready_facts, add_does (replace_name, full_program replace_name))
+  val translator_correct = Common.translator_correct (ready_facts, add_does (replace_name, Tr.replace_program part_program))
   (* and the checker for Stage01 accepts it, with the same theorems *)
   val theorems_kept = Common.theorems_kept translator_correct
 end;

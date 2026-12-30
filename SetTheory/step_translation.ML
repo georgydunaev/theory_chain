@@ -450,21 +450,23 @@ struct
      other. Then the theorem about the whole program is still small when they are put into its assumptions.
      entry: a name, the program for it, and what is known about this program, without assumptions *)
   type entry = string * term * theorem list
-  fun full_program x = case List.find (fn (y, _) => x = y) programs of SOME (_, prog) => prog | NONE => raise Fail ("full_program: " ^ x)
   fun put_entry ((x, program, known) : entry, th) =
     let val hyps = List.filter (free x) (assumptions th)
     in if List.null hyps andalso not (free x (statement th)) then th else
          List.foldl (fn (_, th) => case statement th of
              Implies (p, _) => (case List.find (fn h => statement h = p) known of
-                 SOME h => use h th | NONE => raise Fail ("put_entry: an assumption about " ^ x ^ " has no proof"))
+                 SOME h => use h th | NONE => use (assume p) th)             (* it is about another program, that uses this one *)
            | _ => raise Fail "put_entry") (all_elim program (generalisation x (given hyps th))) hyps end
   fun put_entries (entries : entry list) th = List.foldl put_entry th entries
   (* what p does is what p does *)
   fun does_itself_too p = let val h = gives (p, v "m.x", v "m.y") in close ["m.x", "m.y"] (discharge h (assume h)) end
-  (* sets: that the constants of the program are sets, if these are not in digits_sets or numbers *)
-  fun add_entry sets (x, prog, known) entries : entry list = entries @ [(x, coded prog, prog_set (sets @ digits_sets @ numbers) prog :: known)]
-  fun add_law sets (x, law) entries = add_entry sets (x, full_program x, [put_entries entries law]) entries
-  fun add_does (x, prog) entries = add_entry [] (x, prog, [does_itself_too (coded prog)]) entries
+  (* prog: with the names of the programs in entries. sets: that its constants are sets, if these are not in digits_sets or numbers *)
+  fun add_entry (sets, more) (x, prog, known) entries : entry list =
+    let val full = coded (Tr.named (more @ programs) prog)
+        val is_set = prog_set (sets @ List.map (assume o Set o v) loop_names @ digits_sets @ numbers) prog
+    in entries @ [(x, full, put_entries entries is_set :: known full)] end
+  fun add_law sets (x, prog, law) entries = add_entry (sets, []) (x, prog, fn _ => [put_entries entries law]) entries
+  fun add_does (x, prog) = add_entry ([], []) (x, prog, fn full => [does_itself_too full])
   val itself_full = Tr.itself_program part_program
   fun without_itself_parts th =
     let
@@ -477,12 +479,10 @@ struct
     let
       val itself_law = without_itself_parts (#law itself_works)
       val th = without_itself_parts (use (#law itself_works) (discharge (statement (#law itself_works)) th))
-      val itself_entry = add_does (self_name, itself_full) []
-      val entries = add_entry [] (self_name, itself_full, [does_itself_too (coded itself_full), put_entries itself_entry itself_law]) []
-      val entries = List.foldl (fn ((p : part, {law, ...} : law), entries) => add_law [] (#name p, law) entries) entries (ListPair.zipEq (Tr.basic_parts, basic_laws))
-      val entries = more entries
-      val step_full = Tr.named programs step_named
-      val entries = add_does (loop_name, Tr.named [(step_name, step_full)] loop_named) (add_does (step_name, step_full) entries)
+      val entries = add_entry ([], []) (self_name, itself_full, fn full => [does_itself_too full, put_entries (add_does (self_name, itself_full) []) itself_law]) []
+      val entries = List.foldl (fn ((p : part, {law, ...} : law), entries) => add_law [] (#name p, part_program p, law) entries) entries (ListPair.zipEq (Tr.basic_parts, basic_laws))
+      val entries = add_does (step_name, step_named) (more entries)
+      val entries = add_entry ([], [(step_name, Tr.named programs step_named)]) (loop_name, loop_named, fn full => [does_itself_too full]) entries
     in put_entries entries th end
 
   (* ---- the theorem ---- *)

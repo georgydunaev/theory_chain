@@ -247,11 +247,11 @@ struct
   (* ---- the programs for their names: each uses only those before it ---- *)
   fun more entries =
     let
-      val entries = List.foldl (fn (((p : part, _, _), {law, ...} : law), entries) => add_law [] (#name p, law) entries) entries (ListPair.zipEq (simple_parts, simple_laws))
-      val entries = List.foldl (fn (((x, n), law), entries) => add_law (List.tabulate (4, candidate_set n)) (x, law) entries) entries (ListPair.zipEq (new_programs, new_laws))
-      val entries = add_law [] (#name E.left_spec, #law left_law) entries
-      val entries = add_does (exchange_name, full_program exchange_name) entries
-    in add_law [] (leibniz_name, #law leibniz_law) entries end
+      val entries = List.foldl (fn (((p : part, _, _), {law, ...} : law), entries) => add_law [] (#name p, part_program p, law) entries) entries (ListPair.zipEq (simple_parts, simple_laws))
+      val entries = List.foldl (fn (((x, n), law), entries) => add_law (List.tabulate (4, candidate_set n)) (x, E.fresh_program n, law) entries) entries (ListPair.zipEq (new_programs, new_laws))
+      val entries = add_law [] (#name E.left_spec, left_named, #law left_law) entries
+      val entries = add_does (exchange_name, E.exchange_program part_program) entries
+    in add_law [] (leibniz_name, part_program E.leibniz, #law leibniz_law) entries end
 
   (* s, l: for a correct proof s of what is in l, by the rules of Stage03, the program gives a correct proof by the rules of Stage02 of all
      that is in l but the facts "y is x with some i replaced by j" *)
