@@ -25,7 +25,7 @@ struct
     fun followed l (p, q, r) = use_part follow [("l", l), ("p", p), ("q", q), ("r", r)]
     fun identical l p = use_part identity [("l", l), ("p", p)]
     fun compose l (p, q) (p', q') = use_part composed [("l", l), ("p", p), ("q", q), ("p'", p'), ("q'", q')]
-    fun mono l i (p, q) = use_part monotone [("l", l), ("i", i), ("p", p), ("q", q)]
+    fun mono l i (p, q) = use_through monotone [("l", l), ("i", i), ("p", p), ("q", q)]
     (* p[t/x], and the steps for this and for: t is free for x in p. Two variables with different names must be different *)
     fun put_in (t, x) p =
       let val here = [("i", x), ("j", t)]
@@ -106,7 +106,6 @@ struct
     (* the same without a, b, d. The program finds them: each is (n, m) for a number n of its own and m from 0 to 3 *)
     val left_spec : part = {name = "ex.left", env = tuple [l, i, j, k, c], needs = [list l, proves l (same k (i, j))],
       makes = formulas [member (i, c), member (j, c)] @ [proves l (to (member (i, c), member (j, c)))], commands = []}
-    fun use_left l (i, j, k, c) = use_part left_spec [("l", l), ("i", i), ("j", j), ("k", k), ("c", c)]
     fun candidate n m = QuantifierNames.Ordered (number n, number m)
     (* input (i, (j, k)): a candidate that is none of them. Each step takes the next candidate if the one so far is one of them *)
     fun fresh_program n =
@@ -129,11 +128,15 @@ struct
        (i = j). A proof of (x -> y) and (y -> x) from m ---- *)
     val exchange_name = "ex.exchange"
     val m = C (6, D (same k (i, j), nil_list))
-    val here = D (i, D (j, k))
+    (* [WHY] Three programs are used at more than one place. They are large terms, so they are a part of the input, and each is written only
+       once. program: X in the recursion, where they are variables, and a constant for the first input *)
+    val through = [#name left_spec, #name right, #name monotone]
+    fun here program = List.foldr (fn (name, a) => D (program name, a)) (D (i, D (j, k))) through
+    val constant = K o Variable
     val exchange_needs = [list m, is_formula (same k (i, j)), proves m (same k (i, j)), proves m (same k (j, i))]
     fun exchange_makes (x, y) = [is_formula x, is_formula y] @ two_ways m (x, y)
-    fun exchange_env self (x, y) = D (self, D (here, D (x, y)))
-    val exchange_spec : part = {name = exchange_name, env = exchange_env (K (Variable exchange_name)) (x, y), needs = exchange_needs,
+    fun exchange_env program (x, y) = D (program exchange_name, D (here program, D (x, y)))
+    val exchange_spec : part = {name = exchange_name, env = exchange_env constant (x, y), needs = exchange_needs,
       makes = exchange_makes (x, y), commands = []}
     local
       fun exchange_part name (x, y) steps : part =
@@ -141,11 +144,13 @@ struct
           val {known, commands} = List.foldl (fn (step, script) => step script) {known = exchange_needs, commands = []} steps
           val makes = exchange_makes (x, y)
           val _ = if List.all (fn p => List.exists (fn q => p = q) known) makes then () else raise Fail name
-        in {name = name, env = exchange_env (X exchange_name) (x, y), needs = exchange_needs, makes = makes, commands = List.rev commands} end
+        in {name = name, env = exchange_env X (x, y), needs = exchange_needs, makes = makes, commands = List.rev commands} end
       fun exchanged (p, p') ({known, commands} : script) : script =
-        {known = exchange_makes (p, p') @ known, commands = Again (exchange_name, D (here, D (p, p'))) :: commands}
-      val (left_c, left_i) = (use_left m (i, j, k, c), use_left m (i, j, k, i))
-      val (back_c, back_i) = (use_left m (j, i, k, c), use_left m (j, i, k, i))
+        {known = exchange_makes (p, p') @ known, commands = Again (exchange_name, D (here X, D (p, p'))) :: commands}
+      fun left_of_m (i, j, k, c) = use_through left_spec [("l", m), ("i", i), ("j", j), ("k", k), ("c", c)]
+      fun right_of_m (i, j, k, c) = use_through right [("l", m), ("i", i), ("j", j), ("k", k), ("c", c)]
+      val (left_c, left_i) = (left_of_m (i, j, k, c), left_of_m (i, j, k, i))
+      val (back_c, back_i) = (left_of_m (j, i, k, c), left_of_m (j, i, k, i))
       (* c is free in no formula of m *)
       fun none_free c = not_free_in c (same k (i, j)) @ [rule 26 [("i", c)], rule 27 [("i", c), ("p", same k (i, j)), ("l", nil_list)]]
       fun for_all c = none_free c @ [exchanged (p, p'), formula (all (c, p)), formula (all (c, p')), mono m c (p, p'), mono m c (p', p)]
@@ -156,10 +161,10 @@ struct
         [fn {known, commands} => {known = is_formula p :: known, commands = Call (Any (Variable self_name), D (K (Variable self_name), D (i, p))) :: commands},
          identical m p]
       val exchange_left = exchange_part "ex.r1" (member (i, c), member (j, c)) [left_c, back_c]
-      val exchange_right = exchange_part "ex.r2" (member (c, i), member (c, j)) [use_right m (i, j, k, c)]
+      val exchange_right = exchange_part "ex.r2" (member (c, i), member (c, j)) [right_of_m (i, j, k, c)]
       val exchange_both = exchange_part "ex.r3" (member (i, i), member (j, j))
         let val (one, two, three) = (member (i, i), member (j, i), member (j, j))
-        in [left_i, back_i, use_right m (i, j, k, j), followed m (one, two, three), followed m (three, two, one)] end
+        in [left_i, back_i, right_of_m (i, j, k, j), followed m (one, two, three), followed m (three, two, one)] end
       val exchange_to = exchange_part "ex.r4" (to (p, q), to (p', q')) [exchanged (p, p'), exchanged (q, q'),
         formula (to (p, q)), formula (to (p', q')), compose m (p, q) (p', q'), compose m (p', q') (p, q)]
       val exchange_all_k = exchange_part "ex.r5" (all (k, p), all (k, p')) (for_all k)
@@ -168,10 +173,10 @@ struct
     end
     fun exchange_program branch =
       let
-        val (e, x, y) = (first_part, Seq (second_part, Fst), Seq (second_part, Snd))
+        val (k, x, y) = (place_in (exchange_env X (x, y)) "k", Seq (second_part, Fst), Seq (second_part, Snd))
         val [b0, b1, b2, b3, b4, b5, b6] = List.map branch exchange_parts
         fun is n (yes, no) = If (kind_of x, Const (number n), yes, no)
-      in If (x, y, b0, is 2 (b4, is 4 (If (left_of x, Seq (e, Seq (Snd, Snd)), b5, b6),
+      in If (x, y, b0, is 2 (b4, is 4 (If (left_of x, k, b5, b6),
            If (right_of x, right_of y, b1, If (left_of x, left_of y, b2, b3))))) end
     (* ---- the law of Leibniz for the list l ---- *)
     val leibniz_rule = 56

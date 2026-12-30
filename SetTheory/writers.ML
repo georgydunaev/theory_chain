@@ -168,6 +168,7 @@ struct
     | [] => raise Fail "Writers: no law for a program"
   fun called laws command = case command of
       Call (Any t, pattern) => law_for_input laws (t, pattern)
+    | Through (f, pattern) => law_for_input laws (v f, pattern)
     | Again (f, pattern) => law_for_input laws (v f, D (X f, pattern)) | _ => raise Fail "Writers: a call without a name"
   fun rule_values k ts = let val {variables, ...} : rule = List.nth (target_rules, k) in ListPair.zipEq (variables, ts) end
   fun needs_of laws command =

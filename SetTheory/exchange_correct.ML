@@ -135,9 +135,9 @@ struct
   (* ---- the recursion: input ((i, (j, k)), (x, y)). The program works for i, j, x and y, for each k that is not i or j ---- *)
   val exchange_name = E.exchange_name
   val xr = v exchange_name
-  fun exchanges_spec self (x, y) = {vars = ["k"], f = xr, env = E.exchange_env self (x, y), needs = E.exchange_needs,
+  fun exchanges_spec program (x, y) = {vars = ["k"], f = xr, env = E.exchange_env program (x, y), needs = E.exchange_needs,
     extra = fn (_ : term) => List.map differ k_differs, makes = E.exchange_makes (x, y)}
-  fun exchanges xy = law_formula (exchanges_spec (X exchange_name) xy)
+  fun exchanges xy = law_formula (exchanges_spec X xy)
   val [xp, xq, xp', xq', xi, xj, xk, xc] = List.map X ["p", "q", "p'", "q'", "i", "j", "k", "c"]
   val (with_p, with_q) = (exchanges (xp, xp'), exchanges (xq, xq'))
   val [p_same, p_left, p_right, p_both, p_to, p_all_k, p_all_c] = E.exchange_parts
@@ -148,7 +148,7 @@ struct
       (* in the first part p is a formula only because the program for i and p works for it *)
       val {vars, f, env = _, needs, extra, makes} = works_spec xp
       val works_here = assumed_law {vars = vars, f = f, env = D (K self, D (X i0, xp)), needs = needs, extra = extra, makes = makes}
-      val laws = if #name p = #name p_same then works_here :: basic_assumed else List.map (assumed_law o exchanges_spec (X exchange_name)) [(xp, xp'), (xq, xq')] @ all_assumed
+      val laws = if #name p = #name p_same then works_here :: basic_assumed else List.map (assumed_law o exchanges_spec X) [(xp, xp'), (xq, xq')] @ all_assumed
     in law_of laws part end) exchange_parts
   val exchange_branches = List.map (fn (p, pairs, more) => (p, fn (_ : term) => List.map differ pairs @ more)) exchange_parts
   val whole : whole = {name = exchange_name, named = E.exchange_program (fn p : part => Any (v (#name p))), parts = ListPair.zipEq (exchange_branches, exchange_laws)}
@@ -162,7 +162,7 @@ struct
   val [law_same, law_left, law_right, law_both, law_to, law_all_k, law_all_c] = ListPair.mapEq (fn (branch, conditions) => case_law whole [] branch conditions)
     (exchange_branches, [[], [differ_patterns (left_x, left_y)], [differ_patterns (right_x, right_y), i_not_j], [differ_patterns (both_x, both_y), i_not_j],
       [differ_patterns (to_x, to_y)], [differ_patterns (k_x, k_y)], [differ_patterns (c_x, c_y)]])
-  fun exchange_result (x, y) = result_formula (xr, value (E.exchange_env (X exchange_name) (x, y)), sv, yv, List.map value (E.exchange_makes (x, y)))
+  fun exchange_result (x, y) = result_formula (xr, value (E.exchange_env X (x, y)), sv, yv, List.map value (E.exchange_makes (x, y)))
 
   (* ---- what is ready for a fact (i, j, x, y): the programs work. This says nothing about the list ---- *)
   val exchanged_vars = ["i", "j", "x", "y"]
@@ -172,7 +172,7 @@ struct
   (* the rules 50 to 55. sets, premises, earlier, works_for: as in the type ready *)
   fun new_ready k sets premises earlier works_for =
     let
-      val hyps = law_hyps (exchanges_spec (X exchange_name) (xp, xp')) (sv, yv)     (* the same for all formulas *)
+      val hyps = law_hyps (exchanges_spec X (xp, xp')) (sv, yv)     (* the same for all formulas *)
       val known = List.map assume hyps
       val (k_set, basic, needed, k_differ) = (hd known, List.take (tl known, 3), List.take (List.drop (known, 4), List.length E.exchange_needs),
         List.drop (known, 4 + List.length E.exchange_needs))
@@ -234,7 +234,7 @@ struct
   (* ---- the law of Leibniz ---- *)
   val leibniz_part = (E.leibniz, k_differs, [with_p])
   val leibniz_name = #name E.leibniz
-  val leibniz_law = law_of (assumed_law (exchanges_spec (K xr) (xp, xp')) :: all_assumed) leibniz_part
+  val leibniz_law = law_of (assumed_law (exchanges_spec E.constant (xp, xp')) :: all_assumed) leibniz_part
   fun main ({sets, premises, basic, in_y1, earlier, ...} : main_input) (s1, y1) =
     let
       val {vars, env, needs, makes, ...} = spec_of (v leibniz_name) leibniz_part

@@ -14,6 +14,7 @@ struct
        far. The result is s with more steps in front ---- *)
     datatype command = Step of int * pattern list          (* one step: the number of the rule, the values of its variables *)
       | Call of prog * pattern                             (* the program, for the input (pattern, the steps so far) *)
+      | Through of string * pattern                        (* the same, but the program is the value of this variable of env *)
       | Again of string * pattern                          (* f, for the input ((f, pattern), the steps so far). env has the variable f *)
     (* the place of the variable x in env *)
     fun place_in env x =
@@ -39,6 +40,7 @@ struct
           (* [WHY] a program that calls itself is a part of its input too. It is a large term, so it is written only once *)
           Seq (Both (Const f, Both (filled env a, Snd)), Seq (Both (Fst, Both (Both (Fst, Seq (Snd, Fst)), Seq (Snd, Snd))), Go))
       | Call (f, pattern) => Seq (Both (filled env pattern, Snd), f)
+      | Through (f, pattern) => Seq (Both (place_in env f, Both (filled env pattern, Snd)), Go)
       | Again (f, pattern) => let val self = place_in env f in Seq (Both (self, Both (Both (self, filled env pattern), Snd)), Go) end
     fun writer env commands =
       case commands of
@@ -83,12 +85,14 @@ struct
         val _ = List.app (fn p => if List.exists (fn q => p = q) known then () else raise Fail ("Translator: " ^ name ^ " does not prove all")) makes
       in {name = name, env = tuple (List.map X xs), needs = needs, makes = makes, commands = List.rev commands} end
     (* use the part with these values for the variables of its input. Its program has the name of the part, a variable *)
-    fun use_part ({name, env, needs, makes, ...} : part) values script : script =
+    fun use_part_by command ({name, env, needs, makes, ...} : part) values script : script =
       let
         fun need (p, script) = if has p script then script
           else case p of C (0, q) => formula q script | _ => raise Fail ("Translator: " ^ name ^ " needs a fact that is not there")
         val {known, commands} = List.foldl need script (List.map (put values) needs)
-      in {known = List.map (put values) makes @ known, commands = Call (Any (Variable name), put values env) :: commands} end
+      in {known = List.map (put values) makes @ known, commands = command (name, put values env) :: commands} end
+    val use_part = use_part_by (fn (name, env) => Call (Any (Variable name), env))
+    val use_through = use_part_by Through                  (* env must have the variable with the name of the part *)
     local
       val [l, i, p, q, r, p', q'] = List.map X ["l", "i", "p", "q", "r", "p'", "q'"]
       val list = fact StageRules.list [l]

@@ -497,7 +497,8 @@ struct
     in every ["tr.steps", "tr.facts"] (chain [Set all_s, Set all_l, In (Ordered (all_s, all_l), correct_source)]
          (Exists (s1_name, Exists (y1_name, conj [Set s1, Set y1, In (Ordered (s1, y1), correct_target), In (Triple (translator, all_s, s1), results), all_in])))) end
   val translator_statement = conclusion (coded translator, Results, CorrectSteps source_rules, CorrectSteps target_rules, Listed)
-  fun translator_correct (ready, more) =
+  (* the theorem for the names of the programs *)
+  fun whole_law ready =
     let
       val hyps = [Set all_s, Set all_l, In (Ordered (all_s, all_l), c2)]
       val known = List.map assume hyps
@@ -509,8 +510,10 @@ struct
           val (_, run) = run_program {known = s1_set :: known @ program_sets, unfold = fn _ => fn _ => fn _ => (Set_tree s1, run)} [Any loop] start (Set_tree all_s)
           fun body (s1, y1) = conj [Set s1, Set y1, correct (s1, y1), gives (coded start, all_s, s1), inside (all_l, y1)]
         in witness (s1, s1_name, Exists (y1_name, body (v s1_name, v y1_name))) (witness (y1, y1_name, body (s1, v y1_name)) (join [s1_set, y1_set, right, run, ins])) end)
-      val th = without_names more (close ["tr.steps", "tr.facts"] (given hyps th))
-      val th = about_results th
+    in close ["tr.steps", "tr.facts"] (given hyps th) end
+  fun translator_correct (ready, more) =
+    let
+      val th = about_results (without_names more (whole_law ready))
       val th = List.foldl (fn (m, th) => with_class m th) th (List.map K_.P.M.meaning
         [("tr.cr", Clauses.Least target_clauses, target_clauses),
          ("tr.c2", Clauses.Least (correct_clauses oc source_rules), correct_clauses oc source_rules), ("pf.oc", Listed, listed_clauses)])
