@@ -200,7 +200,7 @@ struct
              val ({f, env = env', makes, extra = extra', law, ...}, found) = called laws command
              val th = values law (List.map (value o #2) found @ [s, y])
              val th = cut (List.map (set_of_value sets o #2) found @ [s_set, y_set, correct_here] @ List.map (has state) (needs_of laws command) @
-               (if List.null (extra' y) then [] else extra)) th
+               List.map (fn p => (case List.find (fn h => statement h = p) extra of SOME h => h | NONE => raise Fail "Writers: what a program needs is not there")) (extra' y)) th
              val makes = List.map (put_known found) makes
              val all = (f, value (put_known found env'), s, y, List.map value makes)
            in open_result all (is (result_formula all) th) (fn (s1, y1) => fn a :: b :: c :: run' :: d :: new =>
