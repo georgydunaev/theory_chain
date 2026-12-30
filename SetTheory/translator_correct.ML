@@ -209,8 +209,8 @@ struct
 
   (* the program works for x and y *)
   fun replace_env (x, y) = D (X replace_name, D (D (X "l", D (X "a", X "b")), D (x, y)))
-  val premises = [Tr.proves (X "l") (Tr.to (X "a", X "b")), Tr.proves (X "l") (Tr.to (X "b", X "a"))]
-  fun replaces_spec (x, y) = {vars = [] : string list, f = rp, env = replace_env (x, y), needs = premises, extra = fn y0 => [inside (L, y0)], makes = Tr.replace_makes (x, y)}
+  val replace_premises = [Tr.proves (X "l") (Tr.to (X "a", X "b")), Tr.proves (X "l") (Tr.to (X "b", X "a"))]
+  fun replaces_spec (x, y) = {vars = [] : string list, f = rp, env = replace_env (x, y), needs = replace_premises, extra = fn y0 => [inside (L, y0)], makes = Tr.replace_makes (x, y)}
   fun replaces xy = law_formula (replaces_spec xy)
   val [p_same, p_here, p_to, p_all] = Tr.replace_parts
   val [xp, xq, xp', xq'] = List.map X ["p", "q", "p'", "q'"]
@@ -234,4 +234,209 @@ struct
     chosen (replace_name, replace_named, does_replace, replace_names) (replace_spec (v (#name p)) (p, extra), #name p) (known @ List.map assume basic_hyps)
   val [r_same, r_here, r_to, r_all] = replace_branches
   fun replace_result (x, y) = result_formula (rp, value (replace_env (x, y)), sv, yv, List.map value (Tr.replace_makes (x, y)))
+(*#*)
+  (* a program for its name x in th. proofs: for each assumption of th with this name, the assumption and its proof for the program *)
+  fun put_program (x, program) proofs th =
+    let
+      val hyps = List.filter (free x) (assumptions th)
+      fun proof_of h = case List.find (fn (p, _) => p = h) proofs of SOME (_, th) => th | NONE => raise Fail ("put_program: an assumption about " ^ x ^ " has no proof")
+      val th = generalisation x (given hyps th)
+    in cut (List.map proof_of hyps) (values th [program]) end
+  fun set_proof (x, prog) = (Set (v x), prog_set (List.map (assume o Set o v) names @ digits_sets @ numbers) prog)
+  fun part_program ({env, commands, ...} : part) = Tr.writer env commands
+  (* the names of the parts of the program for replacement are not needed any more *)
+  fun without_parts th =
+    let
+      val th = List.foldl (fn (((p : part, extra), {law, ...} : law), th) =>
+          put_program (#name p, coded_part p) [set_proof (#name p, part_program p), (law_formula (replace_spec (v (#name p)) (p, extra)), law)] th)
+        (discharge does_replace th) (ListPair.zipEq (replace_branches, replace_laws))
+    in case statement th of Implies (does_all, _) => use (assume does_all) th | _ => raise Fail "without_parts" end
+  (* for each part a law about the whole program, if the conditions hold *)
+  fun case_law (branch as (p : part, extra)) conditions =
+    let
+      val {vars, needs, makes, ...} = replace_spec (v (#name p)) branch
+      val env = #env p
+      val hyps = law_hyps (replace_spec (v (#name p)) branch) (sv, yv)
+      val all = conditions @ hyps
+      val th = without_parts (replace_chosen branch (List.map assume all))
+    in close ("pf.l" :: vars @ ["tr.s", "tr.y"]) (given all th) end
+  fun differ_patterns (p, q) = Not (Equal (value p, value q))
+  val ab = D (X "a", X "b")
+  fun other_conditions (x, y) = [differ_patterns (x, y), differ_patterns (D (x, y), ab)]
+  val (to_x, to_y) = (Tr.to (xp, xq), Tr.to (xp', xq'))
+  val (all_x, all_y) = (Tr.all (X "i", xp), Tr.all (X "i", xp'))
+  val law_same = case_law r_same []
+  val law_here = case_law r_here [differ ("a", "b")]
+  val law_to = case_law r_to (other_conditions (to_x, to_y))
+  val law_all = case_law r_all (other_conditions (all_x, all_y))
+(*#*)
+  (* ---- the whole program, by induction over the correct proofs for the rules of Stage02 ---- *)
+  val source_rules = R.stage02_rules
+  val c2 = v "tr.c2"
+  val source = I.assumed c2 (correct_clauses oc source_rules)
+  val (loop_name, step_name) = ("tr.loop", "tr.step")
+  val (loop, step_v) = (v loop_name, v step_name)
+  val loop_named = Tr.translate_loop (Any step_v)
+  val step_named = Tr.step_program Tr.digits_term rp
+  val does_loop = does (coded loop_named, loop)
+  val does_step = does (coded step_named, step_v)
+  val loop_names = loop_name :: step_name :: names
+
+  (* what replacement gives for a fact (l, a, b, x, y) in l0. All this for the variables l, a, b, x, y; l0 is L *)
+  val replaced_vars = ["l", "a", "b", "x", "y"]
+  val listed_first = [Tr.fact R.list [X "l"], Tr.is_formula (X "a"), Tr.is_formula (X "b")]
+  fun ready_parts l0 (x, y) = List.map (fn p => occ (value p, l0)) listed_first @ [works x, works y, substitute (l0, "pf.l", replaces (x, y))]
+  fun ready l0 xy = conj (ready_parts l0 xy)
+  val (px, py) = (X "x", X "y")
+  val fact_pattern = Tr.fact R.replaced (List.map X replaced_vars)
+  (* the same, for terms ts at l, a, b, x, y *)
+  fun at_terms ts p =
+    let val names = List.map (fn x => "tr.at." ^ x) replaced_vars
+        val p = List.foldl (fn ((x, z), p) => substitute (v z, x, p)) p (ListPair.zipEq (replaced_vars, names))
+    in List.foldl (fn ((t, z), p) => substitute (t, z, p)) p (ListPair.zipEq (ts, names)) end
+  val vs = List.map (fn x => "tr.v." ^ x) replaced_vars
+  fun all_ready l0 = every vs (chain (List.map (Set o v) vs @ [at_terms (List.map v vs) (occ (value fact_pattern, l0))]) (at_terms (List.map v vs) (ready l0 (px, py))))
+  (* a translation of the steps s, which prove l0 *)
+  fun translation_parts (s, l0) (s1, y1) = [Set s1, Set y1, correct (s1, y1), gives (loop, Ordered (loop, s), s1), inside (l0, y1)]
+  fun translated all = Exists (s1_name, Exists (y1_name, conj (translation_parts all (v s1_name, v y1_name))))
+  fun has_translation all (s1, y1) ths =
+    let val body = translation_parts all
+        val th = witness (y1, y1_name, conj (body (s1, v y1_name))) (is (conj (body (s1, y1))) (join ths))
+    in is (translated all) (witness (s1, s1_name, Exists (y1_name, conj (body (v s1_name, v y1_name)))) th) end
+  fun open_translation all th proof =
+    let val (s1, y1) = new_pair ()
+    in take s1 th (fn h => take y1 h (fn h =>
+         let val ps = translation_parts all (v s1, v y1)
+         in proof (v s1, v y1) (ListPair.mapEq (fn (p, th) => is p th) (ps, split h (List.length ps))) end)) end
+  fun translation_body ts = case ts of [s, l0] => And (translated (s, l0), all_ready l0) | _ => raise Fail "translation_body"
+
+  (* ---- small laws ---- *)
+  val r0 = v "tr.r"
+  val r_sets = [Set r0, Set l1, Set m1]
+  (* r, l, m: how "inside" goes on when the list gets longer *)
+  fun inside_law more (l, m) in_m =
+    let
+      val hyps = r_sets @ [inside (l1, m1)] @ more
+      val known = List.map assume (hyps @ [Set t1])
+      val h = occ (t1, Cons (r0, l1))
+      val goal = Or (occ (t1, m), is_dropped t1)
+      val either = cut [List.nth (known, List.length hyps), assume (Set r0), assume (Set l1), assume h] (values Lists_.in_cons [t1, r0, l1])
+      val e = Equal (t1, r0)
+      val first = discharge e (Q.replace [turn (assume e)] (in_m known) goal)
+      val later = by (values (assume (inside (l1, m1))) [t1] :: (if m = m1 then [] else [Lists_.later_in known (t1, r0, m1)]) @ known) (Implies (occ (t1, l1), goal))
+    in close ["tr.r", "tr.l", "tr.m"] (given hyps (is (inside (l, m)) (generalisation "tr.t" (discharge (Set t1) (discharge h (by [either, first, later] goal)))))) end
+  val inside_both = inside_law [] (Cons (r0, l1), Cons (r0, m1)) (fn known =>
+    by [Lists_.first_in known (r0, m1)] (Or (occ (r0, Cons (r0, m1)), is_dropped r0)))
+  val inside_known = let val h = Or (occ (r0, m1), is_dropped r0) in inside_law [h] (Cons (r0, l1), m1) (fn _ => assume h) end
+  val inside_shorter =
+    let val h = inside (Cons (r0, l1), m1)
+        val hyps = [Set r0, Set l1, h]
+        val known = List.map assume (hyps @ [Set t1])
+    in close ["tr.r", "tr.l", "tr.m"] (given hyps (generalisation "tr.t" (discharge (Set t1)
+         (by [values (assume h) [t1], Lists_.later_in known (t1, r0, l1), assume (Set t1)] (Implies (occ (t1, l1), Or (occ (t1, m1), is_dropped t1))))))) end
+  (* l, a, b, x, y, r, pf.l: what is ready for a list is ready for a longer one *)
+  val ready_longer =
+    let
+      val longer = Cons (r0, L)
+      val hyps = List.map (Set o v) replaced_vars @ [Set r0, Set L, ready L (px, py)]
+      val known = List.map assume hyps
+      val parts = split (List.last known) 6
+      val sets = List.take (known, 5)
+      val ext = cut [assume (Set r0), assume (Set L)] (values extends_cons [r0, L])
+      val moved_facts = ListPair.map (fn (p, th) => moved ext (value p) (set_of_value sets p) th) (listed_first, parts)
+      val program =
+        let
+          val here = [Set sv, Set yv, correct (sv, yv)] @ List.map (fn p => occ (value p, yv)) replace_premises @ [inside (longer, yv)]
+          val known = List.map assume here
+          val shorter = cut [assume (Set r0), assume (Set L), List.last known] (values inside_shorter [r0, L, yv])
+        in close ["tr.s", "tr.y"] (given here (cut (List.take (known, 5) @ [shorter]) (values (List.nth (parts, 5)) [sv, yv]))) end
+      val all = moved_facts @ [List.nth (parts, 3), List.nth (parts, 4), program]
+    in close (replaced_vars @ ["tr.r", "pf.l"]) (given hyps (is (ready longer (px, py)) (join (ListPair.mapEq (fn (p, th) => is p th) (ready_parts longer (px, py), all))))) end
+  (* the digits of the rule k are not those of the five new rules *)
+  val new_rules = List.tabulate (List.length source_rules - List.length target_rules, fn i => List.length target_rules + i)
+  fun other_digits k =
+    let
+      fun set t = case t of Number n => number_set n | Nothing => no_parts_set
+        | Pair_tree (a, b) => by [pair_set (tree_term a, tree_term b), set a, set b] (Set (tree_term t)) | _ => raise Fail "other_digits"
+      fun differ (i :: xs) (j :: ys) =
+            let val (one, two) = (digits_tree xs, digits_tree ys)
+                val e = Equal (tree_term (digits_tree (i :: xs)), tree_term (digits_tree (j :: ys)))
+                val both = by (assume e :: pair_parts (number i, tree_term one) (number j, tree_term two) :: List.map set [Number i, Number j, one, two])
+                  (And (Equal (number i, number j), Equal (tree_term one, tree_term two)))
+            in discharge e (if i < j then by [less (i, j), both] False else if j < i then by [less (j, i), turn (and_left both)] False
+                 else use (and_right both) (differ xs ys)) end
+        | differ _ _ = raise Fail "other_digits: the same"
+    in List.mapPartial (fn j => if j = k then NONE else SOME (is (Not (Equal (Tr.digits_term k, Tr.digits_term j)))
+         (differ (digits Tr.width k) (digits Tr.width j)))) new_rules end
+(*#*)
+  val works_in = is (every ["tr.s", "tr.y"] (chain [Set sv, Set yv, correct (sv, yv)] (all_work yv)))
+    (close ["tr.s", "tr.y"] (given [Set sv, Set yv] formulas_law))
+  val program_sets = List.map (assume o Set o v) loop_names
+
+  (* ---- the rules 45 to 48: what is ready for x and y. sets, premises: about the variables of the rule and the list L. earlier (p, q): what is
+     ready for p and q before this step. works_for p: the program works for the variable p, a formula in L ---- *)
+  fun new_ready k sets premises earlier works_for =
+    let
+      val inside_y = inside (L, yv)
+      val hyps = basic_hyps @ List.map (fn p => occ (value p, yv)) replace_premises @ [inside_y]
+      val known = List.map assume hyps
+      val (basic, needed, all) = (List.take (known, 3), [List.nth (known, 3), List.nth (known, 4)], List.last known)
+      fun in_y p in_l = kept_fact sets (L, yv) p in_l all
+      fun set p = set_of_value sets p
+      val l_a_b = [X "l", X "a", X "b"]
+      fun apply law conditions ps needs extras =
+        cut (conditions @ List.map set (l_a_b @ ps) @ basic @ needs @ extras) (values law (L :: List.map value (l_a_b @ ps) @ [sv, yv]))
+      (* facts: that l is a list, and that a and b are formulas *)
+      fun same_case facts works_x x = apply law_same [] [x] [in_y (hd listed_first) (hd facts)] [works_x]
+      fun here_case facts different = apply law_here [different] [] (ListPair.mapEq (fn (p, th) => in_y p th) (listed_first, facts) @ needed) []
+      fun finish facts (works_x, works_y) (x, y) th =
+        let val program = close ["tr.s", "tr.y"] (given hyps (is (replace_result (x, y)) th))
+        in is (ready L (x, y)) (join (ListPair.mapEq (fn (p, th) => is p th) (ready_parts L (x, y), facts @ [works_x, works_y, program]))) end
+      (* x and y are equal, or they are a and b, or neither *)
+      fun cases facts works_x (x, y) third =
+        let
+          val goal = replace_result (x, y)
+          val same = Equal (value x, value y)
+          val one = discharge same (Q.replace [assume same] (is (replace_result (x, x)) (same_case facts works_x x)) goal)
+          val pairs = Equal (value (D (x, y)), value ab)
+          val parts = by (pair_parts (value x, value y) (v "a", v "b") :: assume pairs :: List.map set [x, y, X "a", X "b"]) (And (Equal (value x, v "a"), Equal (value y, v "b")))
+          val (x_is, y_is) = (and_left parts, and_right parts)
+          val e = Equal (v "a", v "b")
+          val different = discharge e (use (Q.transitive x_is (Q.transitive (assume e) (turn y_is))) (assume (Not same)))
+          val two = discharge (Not same) (discharge pairs (Q.replace [turn x_is, turn y_is] (is (replace_result (X "a", X "b")) (here_case facts different)) goal))
+          val others = [Not same, Not pairs]
+          val three = given others (is goal (third (List.map assume others)))
+        in by [one, two, three] goal end
+      fun parts_of xy = let val ths = split (earlier xy) 6 in (List.take (ths, 3), List.nth (ths, 3), List.nth (ths, 4), List.nth (ths, 5)) end
+    in case k - List.length target_rules of
+         0 =>
+           let val works_p = works_for xp
+               val facts = List.take (premises, 3)
+           in finish facts (works_p, works_p) (xp, xp) (same_case facts works_p xp) end
+       | 1 =>
+           let
+             val (xa, xb) = (X "a", X "b")
+             val (works_a, works_b) = (works_for xa, works_for xb)
+             val same = Equal (v "a", v "b")
+             val goal = replace_result (xa, xb)
+             val one = discharge same (Q.replace [assume same] (is (replace_result (xa, xa)) (same_case premises works_a xa)) goal)
+             val two = discharge (Not same) (is goal (here_case premises (assume (Not same))))
+           in finish premises (works_a, works_b) (xa, xb) (by [one, two] goal) end
+       | 2 =>
+           let
+             val (facts, w_p, w_p', first) = parts_of (xp, xp')
+             val (_, w_q, w_q', second) = parts_of (xq, xq')
+             fun works_both (p, q) ths = cut (List.map set [p, q] @ ths) (values works_to [value p, value q])
+             val (works_x, works_y) = (works_both (xp, xq) [w_p, w_q], works_both (xp', xq') [w_p', w_q'])
+           in finish facts (works_x, works_y) (to_x, to_y) (cases facts works_x (to_x, to_y) (fn others =>
+                apply law_to others [xp, xq, xp', xq'] needed [first, second, all])) end
+       | 3 =>
+           let
+             val (facts, w_p, w_p', first) = parts_of (xp, xp')
+             fun works_one p th = cut [set (X "i"), set p, th] (values works_all [v "i", value p])
+             val (works_x, works_y) = (works_one xp w_p, works_one xp' w_p')
+             val free = Tr.fact R.free_in_none [X "i", X "l"]
+           in finish facts (works_x, works_y) (all_x, all_y) (cases facts works_x (all_x, all_y) (fn others =>
+                apply law_all others [X "i", xp, xp'] (in_y free (List.nth (premises, 1)) :: needed) [first, all])) end
+       | _ => raise Fail "new_ready" end
 end;
