@@ -21,10 +21,13 @@ struct
   val k_differs = [("k", "i"), ("k", "j")]
   val none = [] : formula list
   val first_parts = [(E.first, [], none), (E.second, [], none), (E.join, [], none), (E.right, k_differs, none), (E.turned, k_differs, none)]
-  val equal_part = (E.equal, k_differs @ [("d", "i"), ("d", "j"), ("d", "k"), ("a", "b"), ("a", "d"), ("a", "k"), ("b", "d"), ("b", "k"), ("b", "i")], none)
+  val (a_differs, b_differs, d_differs) = ([("a", "b"), ("a", "d"), ("a", "k")], [("b", "d"), ("b", "k"), ("b", "i")], [("d", "i"), ("d", "j")])
+  val equal_parts = [(E.equal_1, a_differs @ List.take (b_differs, 2), none),
+    (E.equal_2, ("k", "i") :: ("d", "i") :: a_differs @ b_differs, none), (E.equal_3, k_differs @ d_differs @ b_differs, none), (E.equal_4, d_differs, none)]
+  val equal_part = (E.equal, k_differs @ d_differs @ a_differs @ b_differs, none)
   val left_part = (E.left_spec, k_differs, none)
-  val all_assumed = List.map assumed_for (first_parts @ [left_part]) @ basic_assumed
-  val simple_parts = first_parts @ [equal_part]
+  val all_assumed = List.map assumed_for (first_parts @ equal_parts @ [left_part]) @ basic_assumed
+  val simple_parts = first_parts @ equal_parts @ [equal_part]
   val simple_laws = List.map (law_of all_assumed) simple_parts
 
   (* ---- the programs for new variables. The result of the program with the number n for i, j, k is none of them, and it is (n, m) for some

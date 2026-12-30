@@ -82,17 +82,27 @@ struct
     (* from (i = j): (j = i), if k is free in no formula of l *)
     val turned = part "ex.turned" ["l", "i", "j", "k"] [list l, proves l (same k (i, j)), fact StageRules.free_in_none [k, l]] [proves l (same k (j, i))]
       [use_right l (i, j, k, k), use_both join l (member (k, j), member (k, i)), rule 37 [("l", l), ("i", k), ("p", inner k (j, i))]]
-    (* from (i = j): ((i in c) -> (j in c)), by the axiom of extensionality for a, b, d. These are different, and none is i, j or k *)
+    (* from (i = j): ((i in c) -> (j in c)), by the axiom of extensionality for a, b, d. These are different, and none is i, j or k.
+       [WHY] In four parts, because the time for the proof about a list of commands grows faster than its length *)
+    fun for_d (i, j) = all (d, to (member (i, d), member (j, d)))
+    fun for_b (i, b) = to (same k (i, b), for_d (i, b))
+    val (axiom_1, axiom_2) = (all (a, all (b, for_b (a, b))), all (b, for_b (i, b)))
+    fun put_part name xs from (x, p) t result =
+      let val whole = all (x, p)
+          val (p', steps) = instance l (x, p) t
+      in if p' <> result then raise Fail name else
+         part name xs [list l, is_formula whole, from whole] [is_formula p', proves l p'] steps end
+    val equal_1 = part "ex.equal1" ["l", "k", "a", "b", "d"] [list l] [is_formula axiom_1, proves l axiom_1]
+      [rule 41 [("a", a), ("b", b), ("c", d), ("k", k)], rule 40 [("l", l), ("p", axiom_1)], formula axiom_1]
+    val equal_2 = put_part "ex.equal2" ["l", "i", "k", "a", "b", "d"] (proves l) (a, all (b, for_b (a, b))) i axiom_2
+    val equal_3 = put_part "ex.equal3" ["l", "i", "j", "k", "b", "d"] (proves l) (b, for_b (i, b)) j (for_b (i, j))
+    val equal_4 = put_part "ex.equal4" ["l", "i", "j", "c", "d"] (proves l) (d, to (member (i, d), member (j, d))) c (to (member (i, c), member (j, c)))
     val equal = part "ex.equal" ["l", "i", "j", "k", "c", "a", "b", "d"] [list l, proves l (same k (i, j))]
       (formulas [member (i, c), member (j, c)] @ [proves l (to (member (i, c), member (j, c)))])
-      let
-        val for_b = to (same k (a, b), all (d, to (member (a, d), member (b, d))))
-        val axiom = all (a, all (b, for_b))
-        val (one, steps1) = instance l (a, all (b, for_b)) i
-        val (two, steps2) = case one of C (4, D (_, p)) => instance l (b, p) j | _ => raise Fail "equal"
-        val (for_d, inside) = case two of C (2, D (_, q as C (4, D (_, r)))) => (q, r) | _ => raise Fail "equal"
-        val (_, steps3) = instance l (d, inside) c
-      in [rule 41 [("a", a), ("b", b), ("c", d), ("k", k)], rule 40 [("l", l), ("p", axiom)]] @ steps1 @ steps2 @ [mp l (same k (i, j), for_d)] @ steps3 end
+      let fun values xs = List.map (fn x => (x, X x)) xs
+      in [use_part equal_1 (values ["l", "k", "a", "b", "d"]), use_part equal_2 (values ["l", "i", "k", "a", "b", "d"]),
+          use_part equal_3 (values ["l", "i", "j", "k", "b", "d"]), mp l (same k (i, j), for_d (i, j)),
+          use_part equal_4 (values ["l", "i", "j", "c", "d"]), formula (member (i, c)), formula (member (j, c))] end
     (* the same without a, b, d. The program finds them: each is (n, m) for a number n of its own and m from 0 to 3 *)
     val left_spec : part = {name = "ex.left", env = tuple [l, i, j, k, c], needs = [list l, proves l (same k (i, j))],
       makes = formulas [member (i, c), member (j, c)] @ [proves l (to (member (i, c), member (j, c)))], commands = []}
@@ -180,7 +190,7 @@ struct
       in is (leibniz_rule, Seq (Both (Seq (Fst, Snd), Snd), leibniz)) (List.foldr (fn (k, no) => is (k, Snd) no) copy dropped_rules) end
 
     (* ---- the programs without names ---- *)
-    val basic_parts = [first, second, join, right, turned]      (* each uses only those before it, and those of translator.ML *)
+    val basic_parts = [first, second, join, right, turned, equal_1, equal_2, equal_3, equal_4]   (* each uses only those before it, and those of translator.ML *)
     val names =
       let
         fun add (name, program) names = (name, named names program) :: names

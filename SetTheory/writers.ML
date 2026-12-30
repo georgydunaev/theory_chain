@@ -325,10 +325,16 @@ struct
             th (List.tabulate (n - 1, fn i => i + 1))
           val th = put_program ("tr.env", e) (([(Set here, set env)]) @ List.tabulate (n, fn i =>
               let val {needs, new, ...} = List.nth (command_laws, i) in (command_formula (fs (i + 1), here) (needs, new), assume (command_formula (fs (i + 1), e) (needs, new))) end)) th
+          (* [WHY] The last command first: its place is the deepest one. So at each place above it the kernel finds tr.f.i, before it has to
+             look through the programs that are there already. In the other order the time is quadratic *)
           val th = List.foldl (fn (i, th) =>
-              let val {prog, needs, new, law} = List.nth (command_laws, i - 1)
-              in put_program (f_name i, coded prog) [(Set (fs i), is_set_of setting prog), (command_formula (fs i, e) (needs, new), law)] th end)
-            th (List.tabulate (n, fn i => i + 1))
+              let
+                val {prog, needs, new, law} = List.nth (command_laws, i - 1)
+                val hyps = List.filter (free (f_name i)) (assumptions th)
+                fun proof_of h = if h = Set (fs i) then is_set_of setting prog
+                  else if h = command_formula (fs i, e) (needs, new) then law else raise Fail "Writers: an assumption about a command has no proof"
+              in cut (List.map proof_of hyps) (all_elim (coded prog) (generalisation (f_name i) (given hyps th))) end)
+            th (List.tabulate (n, fn i => n - i))
         in with_law spec (is (law_formula spec) (close (vars @ ["tr.s", "tr.y"]) (given hyps th))) end
     end
   fun assumed_law spec = with_law spec (assume (law_formula spec))
