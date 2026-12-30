@@ -68,6 +68,7 @@ struct
       else case p of
           C (2, D (a, b)) => rule 2 [("p", a), ("q", b)] script
         | C (4, D (i, a)) => rule 3 [("i", i), ("p", a)] script
+        | C (3, D (i, j)) => rule 1 [("i", i), ("j", j)] script
         | C (0, _) => rule 0 [] script
         | _ => raise Fail "Translator: not known to be a formula"
     (* a program that writes steps: its name, the form of its input, the facts that must be there, and the new facts *)
