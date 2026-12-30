@@ -202,6 +202,6 @@ struct
         val names = add (exchange_name, exchange_program program_of) names
       in add_part (leibniz, names) end
     val translate_step = named names (step_program digits_term (Any (Variable (#name leibniz))))
-    val translator = again (Const (coded (translate_loop translate_step)), Input)
+    val translator = start (coded (translate_loop translate_step))
   end
 end;

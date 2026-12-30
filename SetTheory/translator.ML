@@ -34,6 +34,10 @@ struct
     fun command_program env command =
       case command of
         Step (k, values) => Both (Const (number 6), Both (Both (Const (digits_term k), filled env (tuple values)), Snd))
+      | Call (Any f, D (K c, a)) =>
+          if c <> f then Seq (Both (filled env (D (K c, a)), Snd), Any f) else
+          (* [WHY] a program that calls itself is a part of its input too. It is a large term, so it is written only once *)
+          Seq (Both (Const f, Both (filled env a, Snd)), Seq (Both (Fst, Both (Both (Fst, Seq (Snd, Fst)), Seq (Snd, Snd))), Go))
       | Call (f, pattern) => Seq (Both (filled env pattern, Snd), f)
       | Again (f, pattern) => let val self = place_in env f in Seq (Both (self, Both (Both (self, filled env pattern), Snd)), Go) end
     fun writer env commands =
@@ -219,6 +223,8 @@ struct
         val names = List.foldl (fn (p : part, names) => (#name p, named names (program_of p)) :: names) [(self_name, itself)] basic_parts
       in (replace_name, named names (replace_program program_of)) :: names end
     val translate_step = named names (step_program digits_term (Variable replace_name))
-    val translator = again (Const (coded (translate_loop translate_step)), Input)
+    (* the loop f for the input. f is a large term, so it is written only once *)
+    fun start f = Seq (Both (Const f, Input), again (Fst, Snd))
+    val translator = start (coded (translate_loop translate_step))
   end
 end;

@@ -502,7 +502,7 @@ struct
       val hyps = [Set all_s, Set all_l, In (Ordered (all_s, all_l), c2)]
       val known = List.map assume hyps
       val both = from_tuple (translation_body ready) [all_s, all_l] (use (List.last known) (values (all_steps ready) [Ordered (all_s, all_l)]) :: known)
-      val start = again (Const loop, Input)
+      val start = Tr.start loop
       val th = open_translation (all_s, all_l) (is (translated (all_s, all_l)) (and_left both)) (fn (s1, y1) => fn ths =>
         let
           val [s1_set, y1_set, right, run, ins] = ths
