@@ -5,7 +5,7 @@ functor TranslatorCorrect (structure Before : STAGE03 structure S : STAGE04 wher
 struct
   structure Common = StepTranslation (structure Before = Before structure S = S val definitions = definitions
     val source_rules = StageRules.stage02_rules val target_rules = StageRules.stage01_rules val dropped = StageRules.replaced val main_rule = 49
-    val programs = Translator.names val step_named = Translator.step_program Translator.digits_term (Terms.Variable Translator.replace_name)
+    val programs = Translator.names val basic_parts = Translator.basic_parts val step_named = Translator.step_program Translator.digits_term (Terms.Variable Translator.replace_name)
     val translator = Translator.translator)
   open Terms S Common.W.K_.P.M.H.Tools.Rules Common.W.K_.P.M Names Common.W.K_.P.M.H CodeNames QuantifierNames ProgramNames ProofNames CheckerNames CorrectNames Common.W.K_.P Common.W.K_ Common.W Common
   val replace_name = Tr.replace_name

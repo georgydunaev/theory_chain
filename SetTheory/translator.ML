@@ -15,8 +15,8 @@ struct
     datatype command = Step of int * pattern list          (* one step: the number of the rule, the values of its variables *)
       | Call of prog * pattern                             (* the program, for the input (pattern, the steps so far) *)
       | Through of string * pattern                        (* the same, but the program is the value of this variable of env *)
-      | Compute of string * string * pattern               (* the value of the program with this name, f, for the input (f, pattern): it is
-           the value of a new variable of env, for the commands after this one *)
+      | Computed of (string * string * pattern) list * string * pattern    (* the program with this name, for the pattern. (x, f, p) in the list: the
+           variable x of the pattern is not in env. It is the result of the program f for the input (f, p) *)
       | Again of string * pattern                          (* f, for the input ((f, pattern), the steps so far). env has the variable f *)
     (* the place of the variable x in env *)
     fun place_in env x =
@@ -44,12 +44,16 @@ struct
       | Call (f, pattern) => Seq (Both (filled env pattern, Snd), f)
       | Through (f, pattern) => Seq (Both (place_in env f, Both (filled env pattern, Snd)), Go)
       | Again (f, pattern) => let val self = place_in env f in Seq (Both (self, Both (Both (self, filled env pattern), Snd)), Go) end
-      | Compute _ => raise Fail "Translator: a value is only computed by writer"
+      | Computed (values, f, pattern) =>
+          let
+            fun fill a = case a of
+                X x => (case List.find (fn (y, _, _) => x = y) values of
+                    SOME (_, g, p) => Seq (filled env (D (K (Variable g), p)), Any (Variable g)) | NONE => place_in env x)
+              | K t => Const t | D (a, b) => Both (fill a, fill b) | C (n, a) => Both (Const (number n), fill a)
+          in Seq (Both (fill pattern, Snd), Any (Variable f)) end
     fun writer env commands =
       case commands of
         [] => Snd
-      | Compute (x, f, pattern) :: cs =>
-          Seq (Both (Both (Fst, Seq (filled env (D (K (Variable f), pattern)), Any (Variable f))), Snd), writer (D (env, X x)) cs)
       | [c] => command_program env c
       | c :: cs => Seq (Both (Fst, command_program env c), writer env cs)
 

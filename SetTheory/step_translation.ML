@@ -9,6 +9,7 @@ functor StepTranslation (structure Before : STAGE03 structure S : STAGE04 where 
                          val source_rules : CheckerNames.rule list val target_rules : CheckerNames.rule list
                          val dropped : int val main_rule : int
                          val programs : (string * CheckerNames.prog) list    (* the names of all programs that are used, and the programs without names *)
+                         val basic_parts : Translator.part list    (* parts that use only those before them, and the program tr.itself *)
                          val step_named : CheckerNames.prog    (* the program for one step, with these names *)
                          val translator : CheckerNames.prog) =
 struct
@@ -18,15 +19,15 @@ struct
   type part = Tr.part
   val self_name = Tr.self_name
   val copied = List.length target_rules                    (* the rules from this number on are the new ones *)
-  val basic_names = self_name :: List.map (fn p : part => #name p) Tr.basic_parts
+  val basic_names = self_name :: List.map (fn p : part => #name p) basic_parts
   val program_names = List.filter (fn x => not (List.exists (fn y => x = y) basic_names)) (List.map #1 programs)
   fun same_facts _ _ th = th
 
   (* ---- the parts without recursion ---- *)
   (* what is assumed about the variables for programs, and what is proved about the programs themselves *)
-  val basic_assumed = List.map (fn p : part => assumed_law (part_spec (v (#name p)) p)) (Tr.itself_spec :: Tr.basic_parts)
+  val basic_assumed = List.map (fn p : part => assumed_law (part_spec (v (#name p)) p)) (Tr.itself_spec :: basic_parts)
   fun coded_part ({env, commands, ...} : part) = coded (Tr.writer env commands)
-  val basic_laws = List.map (fn p : part => law_of_commands (basic_names, basic_assumed, [], same_facts) (#commands p) (part_spec (coded_part p) p)) Tr.basic_parts
+  val basic_laws = List.map (fn p : part => law_of_commands (basic_names, basic_assumed, [], same_facts) (#commands p) (part_spec (coded_part p) p)) basic_parts
 
   (* ---- the program itself: input (i, p), for each formula p ---- *)
   val self = v self_name
@@ -480,7 +481,7 @@ struct
       val itself_law = without_itself_parts (#law itself_works)
       val th = without_itself_parts (use (#law itself_works) (discharge (statement (#law itself_works)) th))
       val entries = add_entry ([], []) (self_name, itself_full, fn full => [does_itself_too full, put_entries (add_does (self_name, itself_full) []) itself_law]) []
-      val entries = List.foldl (fn ((p : part, {law, ...} : law), entries) => add_law [] (#name p, part_program p, law) entries) entries (ListPair.zipEq (Tr.basic_parts, basic_laws))
+      val entries = List.foldl (fn ((p : part, {law, ...} : law), entries) => add_law [] (#name p, part_program p, law) entries) entries (ListPair.zipEq (basic_parts, basic_laws))
       val entries = add_does (step_name, step_named) (more entries)
       val entries = add_entry ([], [(step_name, Tr.named programs step_named)]) (loop_name, loop_named, fn full => [does_itself_too full]) entries
     in put_entries entries th end
