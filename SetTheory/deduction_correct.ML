@@ -12,4 +12,268 @@ struct
     val step_named = D.step_named
     val translator = D.translator)
   open Terms S Common.W.K_.P.M.H.Tools.Rules Common.W.K_.P.M Names Common.W.K_.P.M.H CodeNames QuantifierNames ProgramNames ProofNames CheckerNames CorrectNames Common.W.K_.P Common.W.K_ Common.W Common
+  type recursion = D.recursion
+  val [xd, xl, xm, xi, xa, xb, xc, xp, xq, xz, x1, x2, x3] = List.map X ["d", "l", "m", "i", "a", "b", "c", "p", "q", "z", "z1", "z2", "z3"]
+
+  (* ---- the relation "z is (l => p)", said without a program: the triples (l, p, z) in im ---- *)
+  val chain_clauses : Clauses.clause list =
+    let val [d, l, x, z] = List.map v ["d", "l", "x", "z"]
+    in [{variables = ["x"], side = conj [Set x], premises = [], result = Triple (Nil, x, x)},
+        {variables = ["d", "l", "x", "z"], side = conj (List.map Set [d, l, x, z]), premises = [Triple (l, To (d, x), z)], result = Triple (Cons (d, l), x, z)}] end
+  val im = v "tr.im"
+  val chains = I.assumed im chain_clauses
+  fun is_chain (l, x, z) = In (Triple (l, x, z), im)
+  val [vd, vl, vx, vz] = List.map v ["d", "l", "x", "z"]
+  val [vd', vl', vx', vz'] = List.map v ["d'", "l'", "x'", "z'"]
+  val chain_nil =                                          (* x *)
+    close ["x"] (given [Set vx] (by (values (List.nth (#closed chains, 0)) [vx] :: code_set 5 [] :: assume (Set vx) :: triple_set (Nil, vx, vx)) (is_chain (Nil, vx, vx))))
+  val chain_cons =                                         (* d, l, x, z *)
+    let val hyps = List.map Set [vd, vl, vx, vz] @ [is_chain (vl, To (vd, vx), vz)]
+    in close ["d", "l", "x", "z"] (given hyps (by (values (List.nth (#closed chains, 1)) [vd, vl, vx, vz] :: code_set 6 [vd, vl] :: triple_set (Cons (vd, vl), vx, vz) @
+         List.map assume hyps) (is_chain (Cons (vd, vl), vx, vz)))) end
+  (* and back: x, z: if z is (nil => x), then it is x *)
+  val chain_nil_back =
+    let
+      val hyps = [Set vx, Set vz, is_chain (Nil, vx, vz)]
+      val known = code_set 5 [] :: List.map assume hyps
+      val goal = Equal (vz, vx)
+      val th = use (List.last known) (I.by_cases chains chain_clauses (Triple (Nil, vx, vz)) goal (fn n => fn h =>
+        case n of
+          0 => let val equal = by (h :: triple_parts (Nil, vx, vz) (Nil, vx', vx') @ known) (And (Equal (vx, vx'), Equal (vz, vx')))
+               in Q.transitive (and_right equal) (Q.symmetric (and_left equal)) end
+        | _ => by (h :: code_set 6 [vd', vl'] :: codes_law "nil and cons" [vd', vl'] :: triple_parts (Nil, vx, vz) (Cons (vd', vl'), vx', vz') @ known) goal))
+    in close ["x", "z"] (given hyps th) end
+  (* d, l, x, z *)
+  val chain_cons_back =
+    let
+      val hyps = List.map Set [vd, vl, vx, vz] @ [is_chain (Cons (vd, vl), vx, vz)]
+      val known = code_set 6 [vd, vl] :: List.map assume hyps
+      val goal = is_chain (vl, To (vd, vx), vz)
+      val th = use (List.last known) (I.by_cases chains chain_clauses (Triple (Cons (vd, vl), vx, vz)) goal (fn n => fn h =>
+        case n of
+          0 => by (h :: code_set 5 [] :: codes_law "nil and cons" [vd, vl] :: turned (Cons (vd, vl), Nil) :: triple_parts (Cons (vd, vl), vx, vz) (Nil, vx', vx') @ known) goal
+        | _ =>
+            let
+              val equal = by (h :: code_set 6 [vd', vl'] :: codes_law "cons" [vd, vl, vd', vl'] :: triple_parts (Cons (vd, vl), vx, vz) (Cons (vd', vl'), vx', vz') @ known)
+                (conj [Equal (vl, vl'), Equal (vd, vd'), Equal (vx, vx'), Equal (vz, vz')])
+            in Q.replace (List.map Q.symmetric (split equal 4)) (by [h] (is_chain (vl', To (vd', vx'), vz'))) goal end))
+    in close ["d", "l", "x", "z"] (given hyps th) end
+
+  (* the same four laws, with the terms that the values of patterns are *)
+  val nil_pattern = C (5, K No_parts)
+  fun cons (p, l) = C (6, D (p, l))
+  fun to_v (s, t) = Ordered (number 2, Ordered (s, t)) fun cons_v (s, t) = Ordered (number 6, Ordered (s, t))
+  val nil_v = value nil_pattern
+  val nil_there = is (every ["x"] (chain [Set vx] (is_chain (nil_v, vx, vx)))) chain_nil
+  val nil_back = is (every ["x", "z"] (chain [Set vx, Set vz, is_chain (nil_v, vx, vz)] (Equal (vz, vx)))) chain_nil_back
+  val four_sets = List.map Set [vd, vl, vx, vz]
+  val (shorter, longer) = (is_chain (vl, to_v (vd, vx), vz), is_chain (cons_v (vd, vl), vx, vz))
+  val cons_there = is (every ["d", "l", "x", "z"] (chain (four_sets @ [shorter]) longer)) chain_cons
+  val cons_back = is (every ["d", "l", "x", "z"] (chain (four_sets @ [longer]) shorter)) chain_cons_back
+
+  (* ---- the program for this relation: for each list l and each p it has one value ---- *)
+  val imp = v D.imp_name
+  val does_imp = does (coded D.imp_program, imp)
+  fun implies_input (l, p) = Ordered (imp, Ordered (l, p))
+  fun value_parts (l, p) z = [Set z, is_chain (l, p, z), gives (imp, implies_input (l, p), z), Forall ("tr.w", Implies (Set (v "tr.w"), Implies (is_chain (l, p, v "tr.w"), Equal (v "tr.w", z))))]
+  fun has_value (l, p) = Exists ("tr.v", conj (value_parts (l, p) (v "tr.v")))
+  fun has_values l = Forall ("tr.p", Implies (Set tp, has_value (l, tp)))
+  fun value_is (l, p) z ths = is (has_value (l, p)) (witness (z, "tr.v", conj (value_parts (l, p) (v "tr.v")))
+    (join (ListPair.mapEq (fn (p, th) => is p th) (value_parts (l, p) z, ths))))
+  val imp_set = assume (Set imp)
+  val w = v "tr.w"
+  val values_nil =
+    let
+      val sets = [assume (Set tp), imp_set]
+      val (_, run) = run_program {known = sets, unfold = no_unfold} [Any imp] D.imp_program (Pair_tree (Program (Any imp), Pair_tree (nil_tree, Set_tree tp)))
+      val run = cut [run] (values (assume does_imp) [implies_input (nil_v, tp), tp])
+      val only = close ["tr.w"] (given [Set w, is_chain (nil_v, tp, w)] (cut (hd sets :: List.map assume [Set w, is_chain (nil_v, tp, w)]) (values nil_back [tp, w])))
+    in is (has_values nil_v) (close ["tr.p"] (given [Set tp] (value_is (nil_v, tp) tp [hd sets, cut [hd sets] (values nil_there [tp]), run, only]))) end
+  (* d, l *)
+  val values_cons =
+    let
+      val sets = List.map (assume o Set) [vd, vl, tp]
+      val h = has_values vl
+      val more = to_v (vd, tp)
+      val more_set = set_of_value sets (Tr.to (X "d", X "tr.p"))
+      val th = take "tr.z" (cut [more_set] (values (assume h) [more])) (fn h =>
+        let
+          val z = v "tr.z"
+          val [z_set, there, run, only] = ListPair.mapEq (fn (p, th) => is p th) (value_parts (vl, more) z, split h 4)
+          val (_, run) = run_program {known = z_set :: imp_set :: sets, unfold = fn _ => fn _ => fn _ => (Set_tree z, run)} [Any imp] D.imp_program
+            (Pair_tree (Program (Any imp), Pair_tree (cons_tree (Set_tree vd, Set_tree vl), Set_tree tp)))
+          val run = cut [run] (values (assume does_imp) [implies_input (cons_v (vd, vl), tp), z])
+          val hyps = [Set w, is_chain (cons_v (vd, vl), tp, w)]
+          val only = close ["tr.w"] (given hyps (cut [assume (hd hyps), cut (sets @ List.map assume hyps) (values cons_back [vd, vl, tp, w])] (values only [w])))
+        in value_is (cons_v (vd, vl), tp) z [z_set, cut (sets @ [z_set, there]) (values cons_there [vd, vl, tp, z]), run, only] end)
+    in close ["d", "l"] (given [Set vd, Set vl, h] (is (has_values (cons_v (vd, vl))) (close ["tr.p"] (given [Set tp] th)))) end
+
+  (* ==== what holds for all formulas e of a list l: (f e) occurs in y ==== *)
+  type family = {f : term -> term, vars : string list}     (* vars: the variables in f, beside e *)
+  val as_formula : family = {f = fn e => Ordered (number 0, e), vars = []}
+  val as_not_free : family = {f = fn e => Ordered (number 1, Ordered (v "i", e)), vars = ["i"]}
+  val itself : family = {f = fn e => e, vars = []}
+  val te = v "tr.e"
+  fun all_in ({f, ...} : family) (l, y) = Forall ("tr.e", Implies (Set te, Implies (occ (te, l), occ (f te, y))))
+  fun family_set ({f, vars} : family) e =                  (* for a set e *)
+    let val sets = List.map assume (Set e :: List.map (Set o v) vars)
+        val th = by (pair_set (number 0, e) :: number_set 0 :: pair_set (v "i", e) :: pair_set (number 1, Ordered (v "i", e)) :: number_set 1 :: sets) (Set (f e))
+    in discharge (Set e) th end
+  (* vars, l, y, and the longer list tr.y': the same for this list *)
+  val yv' = v "tr.y'"
+  fun move_law (family as {f, vars} : family) =
+    let val hyps = List.map (Set o v) vars @ [all_in family (vl, yv), extends (yv, yv')]
+        val known = List.map assume hyps
+        val here = [Set te, occ (te, vl)]
+        val hs = List.map assume here
+        val th = cut hs (values (List.nth (known, List.length vars)) [te])
+        val th = moved (List.last known) (f te) (use (hd hs) (family_set family te)) th
+    in close (vars @ ["l", "tr.y", "tr.y'"]) (given hyps (is (all_in family (vl, yv')) (generalisation "tr.e" (given here th)))) end
+  (* vars, d, l, y: from the list with d in front: (f d) occurs in y, and the same for the list l *)
+  fun split_law (family as {f, vars} : family) =
+    let val hyps = List.map (Set o v) vars @ [Set vd, Set vl, all_in family (cons_v (vd, vl), yv)]
+        val known = List.map assume hyps
+        val all = List.last known
+        val sets = List.map (assume o Set) [vd, vl, te]
+        fun there t th = cut [by sets (Set t), is (occ (t, cons_v (vd, vl))) th] (values all [t])
+        val first = there vd (Lists_.first_in sets (vd, vl))
+        val rest = close ["tr.e"] (given [Set te, occ (te, vl)] (there te (cut [assume (occ (te, vl))]
+          (by (Lists_.later_in sets (te, vd, vl) :: sets) (Implies (occ (te, vl), occ (te, Cons (vd, vl))))))))
+    in close (vars @ ["d", "l", "tr.y"]) (given hyps (is (And (occ (f vd, yv), all_in family (vl, yv))) (and_intro first rest))) end
+  val [moves_formula, moves_free] = List.map move_law [as_formula, as_not_free]
+  val [split_formula, split_free, split_itself] = List.map split_law [as_formula, as_not_free, itself]
+  datatype which = Formulas_of | Not_free_in               (* the two families in the laws below. The second is for the variable i *)
+  fun family_in which = all_in (case which of Formulas_of => as_formula | Not_free_in => as_not_free)
+  (* move, as law_of_commands needs it, for the families of these lists. All other assumptions are not about y *)
+  fun move_families list (y, y1) ext h =
+    let fun find [] = h
+          | find ((which, l) :: rest) =
+              if statement h <> family_in which (value l, y) then find rest
+              else case which of
+                  Formulas_of => cut [h, ext] (values moves_formula [value l, y, y1])
+                | Not_free_in => cut [assume (Set (v "i")), h, ext] (values moves_free [v "i", value l, y, y1])
+    in find list end
+
+  (* ==== the programs that go through a list ====
+     What each does for the list L, a pattern: for all params and all values, if these are sets, if a value z with (z, (l, x)) is (l => x), and if
+     const holds, then the program works for the input (L, more), for all steps that prove needs, and for which the families hold *)
+  type about = {name : string, more : pattern, params : string list, values_of : pattern -> (string * (pattern * pattern)) list,
+    needs : pattern list, makes : pattern list, const : pattern -> formula list, moving : pattern -> (which * pattern) list}
+  fun every_case ({name, more, params, values_of, const, ...} : about) l =
+    {vars = params @ List.map #1 (values_of l), hyps = List.map (fn (z, (l, x)) => is_chain (value l, value x, v z)) (values_of l) @ const l}
+  (* the law for given params and values: found has patterns for their names. prog: K or X for the program *)
+  fun works_at ({name, more, needs, makes, moving, ...} : about) prog l found =
+    {vars = [] : string list, f = v name, env = D (prog, D (l, put_known found more)), needs = List.map (put_known found) needs,
+     extra = fn y => List.map (fn (which, l) => family_in which (value (put_known found l), y)) (moving l), makes = List.map (put_known found) makes}
+  fun by_name ({name, ...} : about) = X name
+  fun by_value ({name, ...} : about) = K (v name)
+  fun law_at (about : about) l =
+    let val {vars, hyps} = every_case about l
+    in every vars (chain (List.map (Set o v) vars @ hyps) (law_formula (works_at about (by_value about) l []))) end
+  (* the first n premises of th from known *)
+  fun fill known 0 th = th
+    | fill known n th = (case statement th of
+        Implies (p, _) => fill known (n - 1) (cut [case List.find (fn h => statement h = p) known of SOME h => h | NONE => by known p] th)
+      | _ => raise Fail "fill")
+  (* the same from th: law_at about l. known: the premises, sets: about the variables *)
+  fun use_law_at (about : about) l found (sets, known) th =
+    let
+      val {vars, hyps} = every_case about l
+      val ts = List.map (fn x => put_known found (X x)) vars
+      val th = values th (List.map value ts)
+      val th = fill known (List.length hyps) (cut (List.map (set_of_value sets) ts) th)
+    in is (law_formula (works_at about (by_value about) l found)) th end
+  fun simple ({name, more, needs, ...} : recursion) params zs makes moving : about =
+    {name = name, more = more, params = params, values_of = fn l => List.map (fn (z, x) => (z, (l, x))) zs, needs = needs, makes = makes,
+     const = fn _ => [], moving = moving}
+  fun formulas_of l = [(Formulas_of, l)]
+  val about_form = simple D.form ["p"] [("z", xp)] [Tr.is_formula xz] formulas_of
+  val about_lift = simple D.lift_all ["p"] [("z", xp)] [Stage00Rules.is_theorem xz] formulas_of
+  val about_compose = simple D.compose_all ["a", "b", "c"] [("z1", xa), ("z2", xb), ("z3", xc)] [Stage00Rules.is_theorem (Tr.to (x1, Tr.to (x2, x3)))] formulas_of
+  val about_general = simple D.general_all ["i", "a", "b"] [("z1", xa), ("z2", xb)] [Stage00Rules.is_theorem (Tr.to (Tr.all (xi, x1), x2))]
+    (fn l => [(Formulas_of, l), (Not_free_in, l)])
+  val about_occurs : about = {name = D.occurs_name, more = D.occurs_more, params = ["a", "p"], values_of = fn l => [("z", (l, xp))],
+    needs = [Tr.is_formula xa, Tr.is_formula xp, Stage00Rules.is_theorem (Tr.to (xa, xp))], makes = [Stage00Rules.is_theorem xz],
+    const = fn l => [occ (v "a", value l)], moving = formulas_of}
+  val first_five = [about_form, about_lift, about_compose, about_general, about_occurs]
+  (* what is proved for each list l by induction. For the last program, inside, the laws for the other list m are needed too *)
+  fun first_laws l = conj (has_values (value l) :: List.map (fn about => law_at about l) first_five)
+  val vm = v "m"
+  val about_inside : about = {name = D.inside_name, more = D.inside_more, params = ["m", "p"], values_of = fn l => [("z", (l, xp)), ("z3", (xm, xp))],
+    needs = [Tr.is_formula xp, Stage00Rules.is_theorem xz], makes = [Stage00Rules.is_theorem x3],
+    const = fn l => [all_in itself (value l, vm), first_laws xm], moving = fn l => [(Formulas_of, l), (Formulas_of, xm)]}
+  fun list_laws l = And (first_laws l, law_at about_inside l)
+
+  (* ---- the program of a case, for the whole program ---- *)
+  type cases = {name : string, named : prog, branches : (string * prog) list}
+  fun cases_of name program : cases =
+    let
+      val found = ref ([] : (string * prog) list)
+      val named = program (fn (x, prog) => (found := (x, prog) :: !found; Any (v x)))
+    in {name = name, named = named, branches = !found} end
+  fun does_cases ({name, named, ...} : cases) = does (coded named, v name)
+  (* from the law of the program of the case branch, for the input as in spec: the same for the whole program, if the conditions hold *)
+  fun whole_case (cases as {name, named, branches} : cases) branch ({vars, env, needs, extra, makes, ...} : law) law conditions =
+    let
+      fun spec f = {vars = vars, f = f, env = env, needs = needs, extra = extra, makes = makes}
+      val all = conditions @ law_hyps (spec (v branch)) (sv, yv)
+      val th = chosen (name, named, does_cases cases, name :: List.map #1 branches) (spec (v branch), branch) (List.map assume all)
+      val th = List.foldl (fn ((x, prog), th) => put_program (x, coded prog) [set_proof (x, prog), (law_formula (spec (v branch)), law)] th)
+        (discharge (does_cases cases) th) branches
+      val th = case statement th of Implies (p, _) => use (assume p) th | _ => raise Fail "whole_case"
+    in close (vars @ ["tr.s", "tr.y"]) (given all th) end
+
+  (* ==== the laws for the empty list ==== *)
+  fun recursion_cases (r : recursion) = cases_of (#name r) (fn branch => D.recursion_program branch r)
+  val all_cases = List.map recursion_cases [D.form, D.lift_all, D.compose_all, D.general_all, D.inside] @ [cases_of D.occurs_name D.occurs_program]
+  fun cases_for ({name, ...} : about) = valOf (List.find (fn c : cases => #name c = name) all_cases)
+  (* goal: law_at about l. proof found_here known (s, y): the result, from the sets, what is known, and the hypotheses of the law *)
+  fun prove_law (about : about) l outer proof =
+    let
+      val {vars, hyps} = every_case about l
+      val sets = List.map (assume o Set o v) vars
+      val spec = works_at about (by_value about) l []
+      val inner_hyps = law_hyps spec (sv, yv)
+      val inner = close ["tr.s", "tr.y"] (given inner_hyps (is (result_formula (v (#name about), value (#env spec), sv, yv, List.map value (#makes spec)))
+        (proof (sets @ outer, List.map assume hyps) (List.map assume inner_hyps))))
+    in is (law_at about l) (close vars (given (List.map (Set o v) vars @ hyps) (is (law_formula spec) inner))) end
+  fun assumed_at about prog l found = assumed_law (works_at about prog l found)
+  fun statement_at about l found = law_formula (works_at about (by_value about) l found)
+  (* vars: those of the spec. commands with the given calls: (about, prog, l, found) *)
+  fun commands_law (name, vars, env, needs, moving, more, makes) calls commands : law =
+    let
+      val laws = List.map (fn (about, prog, l, found) => assumed_at about prog l found) calls
+      val consts = distinct_formulas (List.map (fn (about, _, l, found) => statement_at about l found) calls @ more)
+      val spec = {vars = vars, f = name, env = env, needs = needs, extra = fn y => List.map (fn (which, l) => family_in which (value l, y)) moving @ consts, makes = makes}
+      fun move (y, y1) ext h = move_families moving (y, y1) ext h
+    in law_of_commands (names, laws @ basic_assumed, [], move) commands spec end
+  and distinct_formulas ps = List.foldl (fn (p, qs) => if List.exists (fn q => q = p) qs then qs else qs @ [p]) [] (ps : formula list)
+  fun nil_law (about as {name, more, params, needs, makes, moving, values_of, ...} : about, r : recursion) =
+    let
+      (* the values for the empty list are the formulas themselves *)
+      val (same, other) = List.partition (fn (_, (l, _)) => l = nil_pattern) (values_of nil_pattern)
+      val found = List.map (fn (z, (_, x)) => (z, x)) same
+      val vars = params @ List.map #1 other
+      val needs = distinct_patterns (List.map (put_known found) needs)
+      val others = List.filter (fn (_, l) => l <> nil_pattern) (moving nil_pattern)
+      val cases = cases_for about
+      val {for_nil = branch, ...} = D.case_names name
+      val calls = if List.null (#for_nil r) then [] else [(about_lift, K (v D.lift_all_name), xm, [("p", xp), ("z", x3)])]
+      val law = commands_law (coded (D.nil_case r), vars, D (X name, D (nil_pattern, more)), needs, others, [], List.map (put_known found) makes) calls (#for_nil r)
+      val whole = whole_case cases branch law (#law law) []
+    in prove_law about nil_pattern [] (fn (sets, hyps) => fn inner =>
+         let
+           val equal = ListPair.map (fn ((z, (_, x)), h) => cut (List.map (set_of_value sets) [x, X z] @ [h]) (values nil_back [value x, v z])) (same, hyps)
+           fun moved_to_x h = Q.replace equal h (List.foldl (fn ((z, x), p) => substitute (value x, z, p)) (statement h) found)
+           val lifts = List.map (fn (about, _, l, found) => use_law_at about l found (sets, hyps) (List.nth (split (List.last hyps) 6, 2))) calls
+           val th = fill (List.map moved_to_x inner @ inner @ lifts @ sets) (List.length (law_hyps {vars = vars, f = v name, env = #env law, needs = #needs law, extra = #extra law, makes = #makes law} (sv, yv)))
+             (values whole (List.map v vars @ [sv, yv]))
+         in Q.replace (List.map turn equal) th (result_formula (v name, value (D (X name, D (nil_pattern, more))), sv, yv, List.map value makes)) end) end
+  val nil_five =
+    let val nothing = values Lists_.not_in_nil [v "a"]
+    in ListPair.map nil_law (List.take (first_five, 4), [D.form, D.lift_all, D.compose_all, D.general_all]) @
+       [prove_law about_occurs nil_pattern [] (fn (sets, hyps) => fn _ =>
+          let val th = by (is (Implies (Set (v "a"), Not (occ (v "a", nil_v)))) nothing :: sets @ hyps) False
+          in by [th] (result_formula (v D.occurs_name, value (#env (works_at about_occurs (by_value about_occurs) nil_pattern []))  , sv, yv, List.map value (#makes about_occurs))) end)] end
+  val laws_nil = is (list_laws nil_pattern) (and_intro (is (first_laws nil_pattern) (join (values_nil :: nil_five))) (nil_law (about_inside, D.inside)))
 end;
