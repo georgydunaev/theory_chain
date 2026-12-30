@@ -288,14 +288,16 @@ struct
   fun ready_parts l0 (x, y) = List.map (fn p => occ (value p, l0)) listed_first @ [works x, works y, substitute (l0, "pf.l", replaces (x, y))]
   fun ready l0 xy = conj (ready_parts l0 xy)
   val (px, py) = (X "x", X "y")
-  val fact_pattern = Tr.fact R.replaced (List.map X replaced_vars)
   (* the same, for terms ts at l, a, b, x, y *)
   fun at_terms ts p =
     let val names = List.map (fn x => "tr.at." ^ x) replaced_vars
         val p = List.foldl (fn ((x, z), p) => substitute (v z, x, p)) p (ListPair.zipEq (replaced_vars, names))
     in List.foldl (fn ((t, z), p) => substitute (t, z, p)) p (ListPair.zipEq (ts, names)) end
   val vs = List.map (fn x => "tr.v." ^ x) replaced_vars
-  fun all_ready l0 = every vs (chain (List.map (Set o v) vs @ [at_terms (List.map v vs) (occ (value fact_pattern, l0))]) (at_terms (List.map v vs) (ready l0 (px, py))))
+  (* first the terms, then the list, since the list may have the variables l, a, ... of a rule *)
+  fun ready_at ts l0 = substitute (l0, "pf.l", at_terms ts (ready L (px, py)))
+  fun all_ready l0 =
+    let val vts = List.map v vs in every vs (chain (List.map Set vts @ [occ (Ordered (number dropped, tuple vts), l0)]) (ready_at vts l0)) end
   (* a translation of the steps s, which prove l0 *)
   fun translation_parts (s, l0) (s1, y1) = [Set s1, Set y1, correct (s1, y1), gives (loop, Ordered (loop, s), s1), inside (l0, y1)]
   fun translated all = Exists (s1_name, Exists (y1_name, conj (translation_parts all (v s1_name, v y1_name))))
@@ -439,4 +441,122 @@ struct
            in finish facts (works_x, works_y) (all_x, all_y) (cases facts works_x (all_x, all_y) (fn others =>
                 apply law_all others [X "i", xp, xp'] (in_y free (List.nth (premises, 1)) :: needed) [first, all])) end
        | _ => raise Fail "new_ready" end
+(*#*)
+  (* ---- one step more ---- *)
+  fun runs_loop known (s1, run_rest) steps (s2, run_step) =
+    let
+      fun unfold _ t _ = if t = loop then (Set_tree s1, run_rest) else (Set_tree s2, run_step)
+      val (_, th) = run_program {known = known @ program_sets, unfold = unfold} [Any loop, Any step_v] loop_named (Pair_tree (Program (Any loop), steps))
+    in cut [th] (values (assume does_loop) [Ordered (loop, tree_term steps), s2]) end
+  fun no_steps _ =
+    let
+      val (_, th) = run_program {known = program_sets, unfold = no_unfold} [Any loop, Any step_v] loop_named (Pair_tree (Program (Any loop), nil_tree))
+      val run = cut [th] (values (assume does_loop) [Ordered (loop, Nil), Nil])
+      val nil_set = code_set 5 []
+      val pair = by [pair_set (Nil, Nil), nil_set] (Set (Ordered (Nil, Nil)))
+      val right = by [List.nth (#closed target, 0), pair] (correct (Nil, Nil))
+      val nothing = values Lists_.not_in_nil [t1]
+      val ins = generalisation "tr.t" (by [nothing] (Implies (Set t1, Implies (occ (t1, Nil), Or (occ (t1, Nil), is_dropped t1)))))
+      val fact = Ordered (number dropped, tuple (List.map v vs))
+      val sets = List.map (assume o Set o v) vs
+      val fact_set = by (pair_set (number dropped, tuple (List.map v vs)) :: number_set dropped :: tuple_sets (List.map v vs) @ sets) (Set fact)
+      val h = occ (fact, Nil)
+      val rdy = close vs (given (List.map (Set o v) vs @ [h]) (by [cut [fact_set] (values Lists_.not_in_nil [fact]), assume h] (ready_at (List.map v vs) Nil)))
+      val th = and_intro (has_translation (Nil, Nil) (Nil, Nil) [nil_set, nil_set, right, run, ins]) (is (all_ready Nil) rdy)
+    in to_tuple translation_body [Nil, Nil] [nil_set] th end
+  fun one_step k known =
+    let
+      val here = clause_known source_rules k known
+      val {sets, s_set, l_set, differ, premises} = here
+      val {step_set, r_set, s_new, l_new} = longer_sets source_rules k here
+      val {step, result, rule} = clause_parts source_rules k
+      val (longer_s, longer) = (Cons (step, cs), Cons (result, cl))
+      val before_it = from_tuple translation_body [cs, cl] (s_set :: l_set :: known)
+      val (rest, ready_before) = (is (translated (cs, cl)) (and_left before_it), is (all_ready cl) (and_right before_it))
+      val (n, parts) = fact_parts (#result rule)
+      val parts_set = set_of_value sets parts
+      val first_new = List.length target_rules
+      val one = Pair_tree (Set_tree (Tr.digits_term k), env_tree (Tr.tuple (List.map X (#variables rule))))
+      val steps = cons_tree (one, Set_tree cs)
+      val base = s_set :: step_set :: sets @ digits_sets @ other_digits k
+      (* the translation *)
+      val th = open_translation (cs, cl) rest (fn (s1, y1) => fn ths =>
+        let
+          val [s1_set, y1_set, right, run_rest, ins] = ths
+          fun in_y1 (p, in_l) = (p, kept_fact sets (cl, y1) p in_l ins)
+          (* the step program gives s2 for this step and s1. inner: the result of the program for replacement *)
+          fun result_is (s2, s2_set, inner) more =
+            let
+              val known = s1_set :: s2_set :: base
+              val (_, th) = run_program {known = known @ program_sets, unfold = fn _ => fn _ => fn _ => (Set_tree s2, inner ())} [Any rp] step_named (Pair_tree (one, Set_tree s1))
+              val run_step = is (gives (step_v, Ordered (step, s1), s2)) (cut [th] (values (assume does_step) [Ordered (step, s1), s2]))
+              val run = runs_loop known (s1, run_rest) steps (s2, run_step)
+            in s2_set :: more (is (gives (loop, Ordered (loop, longer_s), s2)) run) end
+          fun nothing () = raise Fail "one_step"
+          fun whole (s2, y2) ths = has_translation (longer_s, longer) (s2, y2) ths
+        in
+          if k < first_new then
+            let
+              val law = values (step_law k) (List.map v (#variables rule) @ [s1, y1])
+              val law = cut (sets @ [s1_set, y1_set] @ differ @ List.map (#2 o in_y1) premises @ [right]) law
+              val (s2, y2) = (Cons (step, s1), Cons (result, y1))
+              val [s2_set, y2_set, right2, _, _] = split law 5
+              val ins2 = cut [r_set, l_set, y1_set, ins] (values inside_both [result, cl, y1])
+            in whole (s2, y2) (result_is (s2, is (Set s2) s2_set, nothing) (fn run => [y2_set, right2, run, ins2])) end
+          else if k < first_new + 4 then
+            let
+              val d = value parts
+              val gone = witness (d, "tr.d", And (Set (v "tr.d"), Equal (result, Ordered (number dropped, v "tr.d")))) (by [parts_set, Q.reflexive result] (And (Set d, Equal (result, result))))
+              val gone = by [is (is_dropped result) gone] (Or (occ (result, y1), is_dropped result))
+              val ins2 = cut [r_set, l_set, y1_set, ins, gone] (values inside_known [result, cl, y1])
+            in whole (s1, y1) (result_is (s1, s1_set, nothing) (fn run => [y1_set, right, run, ins2])) end
+          else
+            let
+              val [_, one_way, back] = premises
+              val here = cut (List.map (fn x => by sets (Set (v x))) ["l", "a", "b", "p", "p'"] @ [#2 (hd premises)]) (values ready_before (List.map v ["l", "a", "b", "p", "p'"]))
+              val program = List.last (split (is (ready cl (xp, xp')) here) 6)
+              val th = cut ([s1_set, y1_set, right] @ List.map (#2 o in_y1) [one_way, back] @ [ins]) (values program [s1, y1])
+              val all = (rp, value (replace_env (xp, xp')), s1, y1, List.map value (Tr.replace_makes (xp, xp')))
+            in open_result all (is (result_formula all) th) (fn (s2, y2) => fn ths =>
+                 let
+                   val s2_set :: y2_set :: right2 :: run2 :: ext :: [_, _, _, new, _] = ths
+                   val ins1 = cut [ins, ext] (values inside_extends [cl, y1, y2])
+                   val ins2 = cut [r_set, l_set, y2_set, ins1, by [new] (Or (occ (result, y2), is_dropped result))] (values inside_known [result, cl, y2])
+                 in whole (s2, y2) (result_is (s2, s2_set, fn () => run2) (fn run => [y2_set, right2, run, ins2])) end) end
+        end)
+      (* what is ready for the longer list *)
+      val vts = List.map v vs
+      val fact = Ordered (number dropped, tuple vts)
+      val v_sets = List.map (assume o Set) vts
+      val fact_set = by (pair_set (number dropped, tuple vts) :: number_set dropped :: tuple_sets vts @ v_sets) (Set fact)
+      val h = occ (fact, longer)
+      val goal = ready_at vts longer
+      val either = cut [fact_set, r_set, l_set, assume h] (values Lists_.in_cons [fact, result, cl])
+      val e = Equal (fact, result)
+      fun for_longer ts t_sets th = cut (t_sets @ [r_set, l_set, th]) (values ready_longer (ts @ [result, cl]))
+      val later = let val h = occ (fact, cl) in discharge h (is goal (for_longer vts v_sets (cut (v_sets @ [assume h]) (values ready_before vts)))) end
+      val first =
+        if n <> dropped then by [not_equal (dropped, tuple vts) (n, value parts) [by (tuple_sets vts @ v_sets) (Set (tuple vts)), parts_set]] (Implies (e, goal))
+        else
+          let
+            fun list_of 1 a = [a] | list_of i (D (a, b)) = a :: list_of (i - 1) b | list_of _ _ = raise Fail "one_step"
+            val patterns = list_of 5 parts
+            val ts = List.map value patterns
+            val t_sets = List.map (set_of_value sets) patterns
+            fun earlier (p, q) =
+              let val ps = List.map X ["l", "a", "b"] @ [p, q]
+                  val in_l = by (List.map #2 premises) (occ (value (Tr.fact dropped ps), cl))
+              in is (ready cl (p, q)) (cut (List.map (set_of_value sets) ps @ [in_l]) (values ready_before (List.map value ps))) end
+            (* p is a formula in L, so in its translation, so the program works for it *)
+            fun works_for p = open_translation (cs, cl) rest (fn (s1, y1) => fn ths =>
+              let val [s1_set, y1_set, right, _, ins] = ths
+                  val there = kept_fact sets (cl, y1) (Tr.is_formula p) (by (List.map #2 premises) (occ (value (Tr.is_formula p), cl))) ins
+              in is (works p) (cut [set_of_value sets p, there] (values (cut [s1_set, y1_set, right] (values works_in [s1, y1])) [value p])) end)
+            val th = for_longer ts t_sets (new_ready k sets (List.map #2 premises) earlier works_for)
+            val both = by (pair_parts (number dropped, tuple vts) (number dropped, tuple ts) :: number_set dropped :: assume e :: tuple_sets vts @ tuple_sets ts @ v_sets @ t_sets)
+              (Equal (tuple vts, tuple ts))
+            val equal = List.map (fn (x, t) => by (both :: tuple_parts vts ts @ tuple_sets vts @ tuple_sets ts @ v_sets @ t_sets) (Equal (x, t))) (ListPair.zipEq (vts, ts))
+          in discharge e (Q.replace (List.map turn equal) (is (ready_at ts longer) th) goal) end
+      val all = close vs (given (List.map Set vts @ [h]) (by [either, first, later] goal))
+    in to_tuple translation_body [longer_s, longer] [s_new, l_new] (and_intro th (is (all_ready longer) all)) end
 end;
