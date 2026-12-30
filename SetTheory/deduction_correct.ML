@@ -16,10 +16,7 @@ struct
   val [xd, xl, xm, xi, xa, xb, xc, xp, xq, xz, x1, x2, x3] = List.map X ["d", "l", "m", "i", "a", "b", "c", "p", "q", "z", "z1", "z2", "z3"]
 
   (* ---- the relation "z is (l => p)", said without a program: the triples (l, p, z) in im ---- *)
-  val chain_clauses : Clauses.clause list =
-    let val [d, l, x, z] = List.map v ["d", "l", "x", "z"]
-    in [{variables = ["x"], side = conj [Set x], premises = [], result = Triple (Nil, x, x)},
-        {variables = ["d", "l", "x", "z"], side = conj (List.map Set [d, l, x, z]), premises = [Triple (l, To (d, x), z)], result = Triple (Cons (d, l), x, z)}] end
+  val chain_clauses = Stage00Rules.chain_clauses
   val im = v "tr.im"
   val chains = I.assumed im chain_clauses
   fun is_chain (l, x, z) = In (Triple (l, x, z), im)
@@ -836,4 +833,107 @@ struct
                    | _ => raise Fail "deduction_step" end
         end)
     in to_tuple step_body [longer_s, longer_l] [s_new, l_new] (and_intro new_translation (join goods_new)) end
+
+  (* ==== the whole program ==== *)
+  val no_steps_law =
+    let
+      val (_, th) = run_program {known = program_sets, unfold = no_unfold} [Any loop, Any step_v] loop_named (Pair_tree (Program (Any loop), nil_tree))
+      val run = cut [th] (values (assume does_loop) [Ordered (loop, Nil), Nil])
+      val nil_set = code_set 5 []
+      val right = by [List.nth (#closed target, 0), by [pair_set (Nil, Nil), nil_set] (Set (Ordered (Nil, Nil)))] (correct (Nil, Nil))
+      fun nothing_kept n = close ["tr.x"] (discharge (Set tx) (not_there (with_fact n tx, fact_is_set n tx (assume (Set tx))) (occ (with_fact n tx, Nil))))
+      val nothing_chained =
+        let val sets = [Set vt0, Set vt1]
+            val pair = by (pair_set (vt0, vt1) :: List.map assume sets) (Set (Ordered (vt0, vt1)))
+        in close ["tr.v.0", "tr.v.1"] (given sets (not_there (with_fact 8 (Ordered (vt0, vt1)), fact_is_set 8 (Ordered (vt0, vt1)) pair) (proved_chains (vt0, vt1) Nil))) end
+      fun nothing_good n =
+        let val xs = numbered "tr.v." (List.nth (part_counts, n))
+            val sets = List.map (Set o v) xs
+        in is (all_good n Nil) (close xs (given sets (not_there (fact_term n xs, set_of_value (List.map assume sets) (C (n, Tr.tuple (List.map X xs)))) (conj (prop n (List.map X xs) Nil))))) end
+      val th = and_intro (has_translation (Nil, Nil) (Nil, Nil) ([nil_set, nil_set, right, run] @ List.map nothing_kept copied_facts @ [nothing_chained])) (join (List.map nothing_good ten))
+    in to_tuple step_body [Nil, Nil] [nil_set] th end
+  val every_step = over_tuples [sv, yv] source step_body ((fn _ => no_steps_law) :: List.tabulate (List.length R.stage01_rules, deduction_step))
+
+  (* what is proved about the program, for the steps all_s, which prove all_l: for each sequent (l, p) in all_l there is a z that is (l => p) and
+     is a theorem of the new proof *)
+  val [ql, qp, qz] = List.map v ["tr.a", "tr.p", "tr.z"]
+  fun chain_there (chain_class, listed_in) (l, p) y =
+    Exists ("tr.z", conj [Set qz, In (Triple (l, p, qz), chain_class), In (Ordered (with_fact Stage00Rules.theorem qz, y), listed_in)])
+  fun all_there (chain_class, listed_in) y =
+    every ["tr.a", "tr.p"] (chain [Set ql, Set qp, In (Ordered (with_fact R.proved (Ordered (ql, qp)), all_l), listed_in)] (chain_there (chain_class, listed_in) (ql, qp) y))
+  fun conclusion (translator, results, correct_source, correct_target, chain_class, listed_in) =
+    let val (s1, y1) = (v s1_name, v y1_name)
+    in every ["tr.steps", "tr.facts"] (chain [Set all_s, Set all_l, In (Ordered (all_s, all_l), correct_source)]
+         (Exists (s1_name, Exists (y1_name, conj [Set s1, Set y1, In (Ordered (s1, y1), correct_target), In (Triple (translator, all_s, s1), results), all_there (chain_class, listed_in) y1])))) end
+  val translator_statement = conclusion (coded D.translator, Results, CorrectSteps R.stage01_rules, CorrectSteps Stage00Rules.stage00_rules, Stage00Rules.Chains, Listed)
+  val named_law =
+    let
+      val hyps = [Set all_s, Set all_l, In (Ordered (all_s, all_l), c2)]
+      val known = List.map assume hyps
+      val both = from_tuple step_body [all_s, all_l] (use (List.last known) (values every_step [Ordered (all_s, all_l)]) :: known)
+      val goods = ListPair.mapEq (fn (n, th) => is (all_good n all_l) th) (ten, split (and_right both) 10)
+      val start = Tr.start loop
+      val th = open_translation (all_s, all_l) (is (translated (all_s, all_l)) (and_left both)) (fn (s1, y1) => fn ths =>
+        let
+          val s1_set :: y1_set :: right :: run :: rest = ths
+          val all_chained = List.last rest
+          val (_, run) = run_program {known = s1_set :: known @ program_sets, unfold = fn _ => fn _ => fn _ => (Set_tree s1, run)} [Any loop] start (Set_tree all_s)
+          val there =
+            let
+              val hyps = [Set ql, Set qp, occ (with_fact R.proved (Ordered (ql, qp)), all_l)]
+              val here = List.map assume hyps
+              val laws = is (laws_of (X "tr.a")) (and_left (cut here (values (List.nth (goods, 8)) [ql, qp])))
+              val has = is (has_values ql) (#1 (parts_of_laws (X "tr.a") (and_left laws)))
+              val chains_here = is (proved_chains (ql, qp) y1) (cut here (values all_chained [ql, qp]))
+              val th = with_value "tr.z'" (List.take (here, 2)) (X "tr.a", X "tr.p") has (fn z => fn ths => fn _ =>
+                let val [z_set, is_z, _] = ths
+                    fun body z = conj [Set z, is_chain (ql, qp, z), occ (with_fact Stage00Rules.theorem z, y1)]
+                in witness (z, "tr.z", body qz) (is (body z) (join [z_set, is_z, cut [z_set, is_z] (values chains_here [z])])) end)
+            in is (all_there (im, oc) y1) (close ["tr.a", "tr.p"] (given hyps th)) end
+          fun body (s1, y1) = conj [Set s1, Set y1, correct (s1, y1), gives (coded start, all_s, s1), all_there (im, oc) y1]
+        in witness (s1, s1_name, Exists (y1_name, body (v s1_name, v y1_name))) (witness (y1, y1_name, body (s1, v y1_name)) (join [s1_set, y1_set, right, run, there])) end)
+    in close ["tr.steps", "tr.facts"] (given hyps th) end
+
+  (* ---- the programs for their names: each uses only those before it ---- *)
+  fun more entries =
+    let
+      val entries = add_does (D.imp_name, D.imp_program) entries
+      val entries = List.foldl (fn (program, entries) => add_does program entries) entries D.recursion_programs
+    in List.foldl (fn ({law, number, ...} : step_law, entries) =>
+         let val p = #2 (valOf (List.find (fn (j, _) => j = number) D.new_steps)) in add_law [] (#name p, D.part_program p, #law law) entries end) entries step_laws end
+  (* s, l: for a correct proof s in Stage01 the program gives a correct proof in Stage00. For each sequent (l, p) that s proves, it proves (l => p) *)
+  val translator_correct =
+    let
+      val th = about_results (without_names more named_law)
+      val source_clauses = correct_clauses oc R.stage01_rules
+      val th = List.foldl (fn (m, th) => with_class m th) th (List.map K_.P.M.meaning
+        [("tr.cr", Clauses.Least target_clauses, target_clauses), ("tr.c2", Clauses.Least source_clauses, source_clauses),
+         ("tr.im", Stage00Rules.Chains, chain_clauses), ("pf.oc", Listed, listed_clauses)])
+    in is translator_statement th end
+
+  (* s, l, p: if s is a correct proof in Stage01 and it proves p from the empty list, then the program gives steps s1 for s, the checker for the
+     rules of Stage00 accepts s1, and p is in its result. accepted: what CompleteChecker.accepted_law says about the rules of Stage00 *)
+  fun theorem_kept (s1, y1) =
+    conj [Set s1, Set y1, In (Triple (coded D.translator, all_s, s1), Results), In (Triple (coded (checker Stage00Rules.stage00_rules), s1, y1), Results),
+      In (Ordered (with_fact Stage00Rules.theorem qp, y1), Listed)]
+  val from_nothing = In (Ordered (with_fact R.proved (Ordered (Nil, qp)), all_l), Listed)
+  val kept_hyps = [Set all_s, Set all_l, Set qp, In (Ordered (all_s, all_l), CorrectSteps R.stage01_rules), from_nothing]
+  val theorems_statement = every ["tr.steps", "tr.facts", "tr.p"] (chain kept_hyps (Exists (s1_name, Exists (y1_name, theorem_kept (v s1_name, v y1_name)))))
+  fun theorems_kept accepted =
+    let
+      val known = List.map assume kept_hyps
+      val th = cut [hd known, List.nth (known, 1), List.nth (known, 3)] (values translator_correct [all_s, all_l])
+      val nil_back = values (with_class (K_.P.M.meaning ("tr.im", Stage00Rules.Chains, chain_clauses)) chain_nil_back) [qp, v "tr.z'"]
+      val (s1, y1) = new_pair ()
+      val th = take s1 th (fn h => take y1 h (fn h =>
+        let
+          val [s1_set, y1_set, right, run, all] = split h 5
+          val (s1, y1) = (v s1, v y1)
+          val checked = cut [s1_set, y1_set, right] (values accepted [s1, y1])
+          val there = take "tr.z'" (cut [code_set 5 [], List.nth (known, 2), List.last known] (values all [Nil, qp])) (fn h =>
+            let val [z_set, is_z, there] = split h 3
+            in Q.replace [cut [List.nth (known, 2), z_set, is_z] nil_back] there (In (Ordered (with_fact Stage00Rules.theorem qp, y1), Listed)) end)
+          val parts = is (theorem_kept (s1, y1)) (join [s1_set, y1_set, run, checked, there])
+        in witness (s1, s1_name, Exists (y1_name, theorem_kept (v s1_name, v y1_name))) (witness (y1, y1_name, theorem_kept (s1, v y1_name)) parts) end))
+    in is theorems_statement (close ["tr.steps", "tr.facts", "tr.p"] (given kept_hyps th)) end
 end;

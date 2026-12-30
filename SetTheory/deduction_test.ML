@@ -1,5 +1,5 @@
-(* theory_chain/SetTheory/deduction_test.ML: the program of deduction_translator.ML on small proofs, run directly in ML. Load after
-   translation_tests.ML, deduction_translator.ML and ../Stage01/kernel_test.ML (check, finish). *)
+(* theory_chain/SetTheory/deduction_test.ML: the program of deduction_translator.ML on small proofs, run directly in ML, and the statements of
+   deduction_correct.ML. Load after translation_tests.ML, deduction_correct.ML, complete.ML and ../Stage01/kernel_test.ML (check, finish). *)
 structure DeductionExample =
 struct
   open Terms Names CodeNames ProgramNames CheckerNames StageRules RunInML
@@ -59,6 +59,40 @@ val _ =
         val steps = base @ [no_member]
         val axiom = case List.find (fn Pair_tree (Number 9, _) => true | _ => false) (proves StageRules.stage01_rules (steps_of steps)) of
             SOME (Pair_tree (_, p)) => p | _ => raise No_result
-    in test "an axiom of set theory" (steps @ [(40, at l2 [("p", axiom)])], ([p, q], axiom)) end;
+    in test "an axiom of set theory" (steps @ [(40, at l2 [("p", axiom)])], ([p, q], axiom)) end
+  end;
+(* the statements, written once more without the names of the proof *)
+structure DeductionStatements =
+struct
+  local
+    open Terms Names CodeNames QuantifierNames ProgramNames ProofNames CheckerNames CorrectNames StageRules Stage00Rules
+    fun every xs p = List.foldr Forall p xs fun chain ps q = List.foldr Implies q ps
+    fun conj ps = case List.rev ps of last :: rest => List.foldl And last rest | [] => Not False
+    val [s, facts, l, p, z, s1, y1] = List.map Variable ["steps", "facts", "l", "p", "z", "s1", "y1"]
+    fun occ (x, l) = In (Ordered (x, l), Listed)
+    fun sequent (l, p) = Ordered (number proved, Ordered (l, p))
+    fun is_theorem p = Ordered (number theorem, p)
+    val program = coded DeductionTranslator.translator
+  in
+    (* for each correct proof in Stage01 the program gives a correct proof in Stage00. For each sequent (l, p) that is proved there is z, which
+       is (l => p), and it is proved in Stage00 *)
+    val correct = every ["steps", "facts"] (chain [Set s, Set facts, In (Ordered (s, facts), CorrectSteps stage01_rules)]
+      (Exists ("s1", Exists ("y1", conj [Set s1, Set y1, In (Ordered (s1, y1), CorrectSteps stage00_rules), In (Triple (program, s, s1), Results),
+        every ["l", "p"] (chain [Set l, Set p, occ (sequent (l, p), facts)] (Exists ("z", conj [Set z, In (Triple (l, p, z), Chains), occ (is_theorem z, y1)])))]))))
+    (* if p is proved from no assumptions, then the checker for the rules of Stage00 accepts the translation, and p is in its result *)
+    val accepted = every ["steps", "facts", "p"] (chain [Set s, Set facts, Set p, In (Ordered (s, facts), CorrectSteps stage01_rules), occ (sequent (Nil, p), facts)]
+      (Exists ("s1", Exists ("y1", conj [Set s1, Set y1, In (Triple (program, s, s1), Results), In (Triple (coded (checker stage00_rules), s1, y1), Results), occ (is_theorem p, y1)]))))
+  end
+end;
+structure DC = DeductionCorrect (structure Before = Stage03 structure S = Stage04 val definitions = []);
+structure DA = CompleteChecker (structure Before = Stage03 structure S = Stage04 val definitions = []);
+val _ =
+  let
+    open Stage04
+    (* the proof has other names for the bound variables *)
+    fun test name th p = check ("deduction: " ^ name) (List.null (assumptions th) andalso statement (DC.is p th) = p)
+  in
+    test "for each correct proof in Stage01 it gives a correct proof in Stage00: each sequent becomes a chain of implications" DC.translator_correct DeductionStatements.correct;
+    test "the checker for Stage00 accepts the translation, and it proves the same theorems" (DC.theorems_kept (DA.accepted_law Stage00Rules.stage00_rules)) DeductionStatements.accepted;
     finish ()
   end;
