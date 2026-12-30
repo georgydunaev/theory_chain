@@ -63,7 +63,7 @@ struct
     in open_result all (is (result_formula all) th) (fn (s1, y1) => fn a :: b :: c :: run :: rest =>
          let
            val input = Pair_tree (env_tree env, Set_tree sv)
-           val (_, th) = run_program {known = a :: known @ List.map (assume o Set o v) names @ digits_sets, unfold = fn _ => fn _ => fn _ => (Set_tree s1, run)}
+           val (_, th) = run_program {known = a :: known @ List.map (assume o Set o v) (names @ program_names @ basic_names) @ digits_sets, unfold = fn _ => fn _ => fn _ => (Set_tree s1, run)}
              (List.map (Any o v) names) program input
            val run = cut [th] (values (assume does_f) [Ordered (e, sv), s1])
          in has_result (v f, e, sv, yv, makes) (s1, y1) (a :: b :: c :: run :: rest) end
