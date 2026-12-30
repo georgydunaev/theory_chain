@@ -6,7 +6,7 @@
    in "not free", then the rules prove the fact (1, (i, p)), and so on. *)
 functor StageComplete (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
                        val definitions : Kernel.theorem list
-                       val stage : int) =                  (* 1, 2, 3 or 4 *)
+                       val stage : int) =                  (* 0, 1, 2, 3 or 4 *)
 struct
   structure Setting = StageSetting (structure Before = Before structure S = S val definitions = definitions val stage = stage)
   open Terms S Setting.M.H.Tools.Rules Setting.M Names Setting.M.H CodeNames QuantifierNames SequentNames ReplacementNames LeibnizNames ExpressionNames AxiomNames ProgramNames ProofNames CheckerNames Setting
@@ -177,14 +177,14 @@ struct
   val table = all_facts table (1, not_free, not_free_clauses (w, f)) none
   val table = all_facts table (2, free_for_class, free_for_clauses (w, f, nf)) none
   val table = all_facts table (3, substitution, substitution_clauses (w, f)) (fn 1 => SOME substituted_member | _ => NONE)
-  val table = all_facts table (4, lists, list_clauses f) none
-  val table = all_facts table (5, occurring, occurs_clauses (f, ls)) none
-  val table = each_facts table old_lists (6, w, true, fn (t, y) => In (Ordered (t, y), nf), 26, "i")
-  val table = each_facts table old_lists (7, ls, false, fn (t, y) => In (Ordered (y, t), oc), 28, "m")
+  val table = if stage = 0 then table else all_facts table (4, lists, list_clauses f) none
+  val table = if stage = 0 then table else all_facts table (5, occurring, occurs_clauses (f, ls)) none
+  val table = if stage = 0 then table else each_facts table old_lists (6, w, true, fn (t, y) => In (Ordered (t, y), nf), 26, "i")
+  val table = if stage = 0 then table else each_facts table old_lists (7, ls, false, fn (t, y) => In (Ordered (y, t), oc), 28, "m")
   val table = all_facts table (9, axioms, set_axiom_clauses (w, f, nf)) none
   val table = if stage < 2 then table else all_facts table (10, relation, replaced_clauses (w, f, nf) (ls, oc)) none
   val table = if stage < 3 then table else all_facts table (11, exchanged, exchanged_clauses (w, f)) none
-  val table = all_facts table (8, sequents, proof_clauses) none
+  val table = if stage = 0 then all_facts table (21, theorems0, clauses0) none else all_facts table (8, sequents, proof_clauses) none
 
   (* Stage04: the list l of a theorem (l, x) is a list. So the rules for "in all formulas of l" can be used *)
   val shorter_list =
@@ -260,7 +260,7 @@ struct
         | 11 => SOME (with_list lists_of table 100) | _ => NONE
     in all_facts table (20, theorems4, clauses4) special end
 
-  (* z: if z is in the class of the theorems (l, x) of the stage, then the rules prove the fact (8, z), or in Stage04 (20, z) *)
+  (* z: if z is in the class of the theorems (l, x) of the stage, then the rules prove the fact (8, z), in Stage04 (20, z), in Stage00 (21, z) *)
   val rules_are_complete =
     let
       val z = v "k.z"
@@ -269,7 +269,7 @@ struct
       val th = with_class (Setting.M.meaning ("k.facts", Clauses.Least clauses, clauses)) th
     in with_definitions (only_letters, letters_are_letters) th end
 
-  (* z: if z is a theorem (l, x) of the stage, then the checker for its rules accepts a proof of it: for some steps m.s, it gives a
+  (* z: if z is a theorem (l, x) of the stage, in Stage00 a theorem x, then the checker for its rules accepts a proof of it: for some steps m.s, it gives a
      list m.y in which this fact occurs. law is what CompleteChecker.complete_law says about these rules *)
   fun accepts law =
     let

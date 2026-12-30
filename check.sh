@@ -97,6 +97,9 @@ jobs="$jobs $!"
 set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   axioms.ML proof_lists.ML programs.ML checker.ML correct_proofs.ML complete.ML stage_checkers.ML stage_complete.ML stage_complete_test.ML stages_complete_test.ML &
 jobs="$jobs $!"
+set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
+  axioms.ML proof_lists.ML programs.ML checker.ML correct_proofs.ML complete.ML stage_checkers.ML stage_complete.ML stage00_checker_test.ML &
+jobs="$jobs $!"
 # the tests above run at the same time; wait for each, and stop if one failed
 failed=0
 for job in $jobs; do wait "$job" || failed=1; done
