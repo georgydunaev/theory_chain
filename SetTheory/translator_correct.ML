@@ -559,4 +559,62 @@ struct
           in discharge e (Q.replace (List.map turn equal) (is (ready_at ts longer) th) goal) end
       val all = close vs (given (List.map Set vts @ [h]) (by [either, first, later] goal))
     in to_tuple translation_body [longer_s, longer] [s_new, l_new] (and_intro th (is (all_ready longer) all)) end
+(*#*)
+  val all_steps = over_tuples [sv, yv] source translation_body (no_steps :: List.tabulate (List.length source_rules, one_step))
+(*#*)
+  (* ---- the programs for their names ---- *)
+  (* x: what p does is what p does *)
+  fun does_itself_too p = let val h = gives (p, v "m.x", v "m.y") in close ["m.x", "m.y"] (discharge h (assume h)) end
+  fun set_of_program prog = prog_set (program_sets @ digits_sets @ numbers) prog
+  (* prog for the name x, if th assumes only that x is a set, and does (prog, x) *)
+  fun put_does (x, prog) th =
+    let val p = coded prog
+    in put_program (x, p) [(Set (v x), set_of_program prog), (does (p, v x), does_itself_too p)] th end
+  val itself_full = Tr.itself_program part_program
+  (* the law of the program itself, without the names of its parts *)
+  val itself_law =
+    let
+      val th = List.foldl (fn (((p : part, extra), {law, ...} : law), th) =>
+          put_program (#name p, coded_part p) [set_proof (#name p, part_program p), (law_formula (branch_spec (v (#name p)) (p, extra)), law)] th)
+        (discharge does_itself (#law itself_works)) (ListPair.zipEq (itself_branches, itself_laws))
+    in case statement th of Implies (does_all, _) => use (assume does_all) th | _ => raise Fail "itself_law" end
+  fun without_names th =
+    let
+      val th = put_does (replace_name, Tr.replace_program part_program) (put_does (step_name, step_named) (put_does (loop_name, loop_named) th))
+      val th = List.foldl (fn ((p : part, {law, ...} : law), th) =>
+          put_program (#name p, coded_part p) [set_proof (#name p, part_program p), (law_formula (part_spec (v (#name p)) p), law)] th)
+        th (List.rev (ListPair.zipEq (Tr.basic_parts, basic_laws)))
+      val h = law_formula (part_spec self Tr.itself_spec)
+    in put_does (self_name, itself_full) (use (is h itself_law) (discharge h th)) end
+
+  (* ---- the theorem ---- *)
+  (* s, l: for a correct proof s of what is in l, by the rules of Stage02, the program gives steps s1 that are a correct proof by the rules of
+     Stage01 of what is in some list y1, and all of l is in y1 but the facts "y is x with some a replaced by b" *)
+  val (all_s, all_l) = (v "tr.steps", v "tr.facts")       (* sv and yv are bound in the laws *)
+  fun conclusion (translator, results, correct_source, correct_target, listed_in) =
+    let
+      fun occ (t, l) = In (Ordered (t, l), listed_in)
+      val all_in = Forall ("tr.t", Implies (Set t1, Implies (occ (t1, all_l), Or (occ (t1, v y1_name), is_dropped t1))))
+      val (s1, y1) = (v s1_name, v y1_name)
+    in every ["tr.steps", "tr.facts"] (chain [Set all_s, Set all_l, In (Ordered (all_s, all_l), correct_source)]
+         (Exists (s1_name, Exists (y1_name, conj [Set s1, Set y1, In (Ordered (s1, y1), correct_target), In (Triple (translator, all_s, s1), results), all_in])))) end
+  val translator_statement = conclusion (coded Tr.translator, Results, CorrectSteps source_rules, CorrectSteps target_rules, Listed)
+  val translator_correct =
+    let
+      val hyps = [Set all_s, Set all_l, In (Ordered (all_s, all_l), c2)]
+      val known = List.map assume hyps
+      val both = from_tuple translation_body [all_s, all_l] (use (List.last known) (values all_steps [Ordered (all_s, all_l)]) :: known)
+      val start = again (Const loop, Input)
+      val th = open_translation (all_s, all_l) (is (translated (all_s, all_l)) (and_left both)) (fn (s1, y1) => fn ths =>
+        let
+          val [s1_set, y1_set, right, run, ins] = ths
+          val (_, run) = run_program {known = s1_set :: known @ program_sets, unfold = fn _ => fn _ => fn _ => (Set_tree s1, run)} [Any loop] start (Set_tree all_s)
+          fun body (s1, y1) = conj [Set s1, Set y1, correct (s1, y1), gives (coded start, all_s, s1), inside (all_l, y1)]
+        in witness (s1, s1_name, Exists (y1_name, body (v s1_name, v y1_name))) (witness (y1, y1_name, body (s1, v y1_name)) (join [s1_set, y1_set, right, run, ins])) end)
+      val th = without_names (close ["tr.steps", "tr.facts"] (given hyps th))
+      val th = about_results th
+      val th = List.foldl (fn (m, th) => with_class m th) th (List.map K_.P.M.meaning
+        [("tr.cr", Clauses.Least target_clauses, target_clauses),
+         ("tr.c2", Clauses.Least (correct_clauses oc source_rules), correct_clauses oc source_rules), ("pf.oc", Listed, listed_clauses)])
+    in is translator_statement th end
 end;
