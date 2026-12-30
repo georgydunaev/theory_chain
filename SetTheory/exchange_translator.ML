@@ -107,7 +107,7 @@ struct
     val left_spec : part = {name = "ex.left", env = tuple [l, i, j, k, c], needs = [list l, proves l (same k (i, j))],
       makes = formulas [member (i, c), member (j, c)] @ [proves l (to (member (i, c), member (j, c)))], commands = []}
     fun use_left l (i, j, k, c) = use_part left_spec [("l", l), ("i", i), ("j", j), ("k", k), ("c", c)]
-    fun candidate n m = Ordered (number n, number m)
+    fun candidate n m = QuantifierNames.Ordered (number n, number m)
     (* input (i, (j, k)): a candidate that is none of them. Each step takes the next candidate if the one so far is one of them *)
     fun fresh_program n =
       let
