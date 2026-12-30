@@ -111,7 +111,9 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   `SetTheory/translator.ML`: a program that turns proofs in Stage02 into proofs in Stage01. `SetTheory/writers.ML`: tools for proofs
   about programs that write proofs. `SetTheory/translator_correct.ML`: the theorem that the result of this program is always correct:
   for each correct proof in Stage02 it gives a correct proof in Stage01 of the same theorems. `SetTheory/translator_test.ML`: the
-  statements, and the translation of a small proof.
+  statement, and the translation of a small proof.
+  `SetTheory/exchange_translator.ML`, `exchange_correct.ML`, `exchange_test.ML`: the same from Stage03 to Stage02.
+  `SetTheory/step_translation.ML`: what both proofs have in common. `SetTheory/translation_tests.ML`: what both tests have in common.
   `SetTheory/natural.ML`: the coded logic of Stage01, and tools for proofs about it.
   `SetTheory/hilbert.ML`: small proofs in the coded logics.
   `SetTheory/tools.ML`: small steps for the proofs in this folder. `SetTheory/tools_test.ML`: definitions keep the variables of

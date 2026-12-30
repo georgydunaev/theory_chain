@@ -107,7 +107,10 @@ for job in $jobs; do wait "$job" || failed=1; done
   axioms.ML proof_lists.ML programs.ML checker.ML correct_proofs.ML complete.ML stage_checkers.ML stage_complete.ML stage_complete_test.ML stage04_complete_test.ML) || failed=1
 (set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   axioms.ML proof_lists.ML programs.ML checker.ML correct_proofs.ML complete.ML stage_checkers.ML translator.ML writers.ML \
-  translator_correct.ML translator_test.ML) || failed=1
+  step_translation.ML translator_correct.ML translation_tests.ML translator_test.ML) || failed=1
+(set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
+  axioms.ML proof_lists.ML programs.ML checker.ML correct_proofs.ML complete.ML stage_checkers.ML translator.ML exchange_translator.ML writers.ML \
+  step_translation.ML exchange_correct.ML translation_tests.ML exchange_test.ML) || failed=1
 [ $failed = 0 ] || { echo KERNEL_TESTS_FAILED; exit 1; }
 [ "$1" = kernels ] && exit 0
 workshop() {       # COMMAND of Stage00/workshop, with its arguments

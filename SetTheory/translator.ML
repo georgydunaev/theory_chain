@@ -14,6 +14,7 @@ struct
        far. The result is s with more steps in front ---- *)
     datatype command = Step of int * pattern list          (* one step: the number of the rule, the values of its variables *)
       | Call of prog * pattern                             (* the program, for the input (pattern, the steps so far) *)
+      | Through of string * pattern                        (* the same, but the program is the value of this variable of env *)
       | Again of string * pattern                          (* f, for the input ((f, pattern), the steps so far). env has the variable f *)
     (* the place of the variable x in env *)
     fun place_in env x =
@@ -34,7 +35,12 @@ struct
     fun command_program env command =
       case command of
         Step (k, values) => Both (Const (number 6), Both (Both (Const (digits_term k), filled env (tuple values)), Snd))
+      | Call (Any f, D (K c, a)) =>
+          if c <> f then Seq (Both (filled env (D (K c, a)), Snd), Any f) else
+          (* [WHY] a program that calls itself is a part of its input too. It is a large term, so it is written only once *)
+          Seq (Both (Const f, Both (filled env a, Snd)), Seq (Both (Fst, Both (Both (Fst, Seq (Snd, Fst)), Seq (Snd, Snd))), Go))
       | Call (f, pattern) => Seq (Both (filled env pattern, Snd), f)
+      | Through (f, pattern) => Seq (Both (place_in env f, Both (filled env pattern, Snd)), Go)
       | Again (f, pattern) => let val self = place_in env f in Seq (Both (self, Both (Both (self, filled env pattern), Snd)), Go) end
     fun writer env commands =
       case commands of
@@ -68,6 +74,7 @@ struct
       else case p of
           C (2, D (a, b)) => rule 2 [("p", a), ("q", b)] script
         | C (4, D (i, a)) => rule 3 [("i", i), ("p", a)] script
+        | C (3, D (i, j)) => rule 1 [("i", i), ("j", j)] script
         | C (0, _) => rule 0 [] script
         | _ => raise Fail "Translator: not known to be a formula"
     (* a program that writes steps: its name, the form of its input, the facts that must be there, and the new facts *)
@@ -78,12 +85,14 @@ struct
         val _ = List.app (fn p => if List.exists (fn q => p = q) known then () else raise Fail ("Translator: " ^ name ^ " does not prove all")) makes
       in {name = name, env = tuple (List.map X xs), needs = needs, makes = makes, commands = List.rev commands} end
     (* use the part with these values for the variables of its input. Its program has the name of the part, a variable *)
-    fun use_part ({name, env, needs, makes, ...} : part) values script : script =
+    fun use_part_by command ({name, env, needs, makes, ...} : part) values script : script =
       let
         fun need (p, script) = if has p script then script
           else case p of C (0, q) => formula q script | _ => raise Fail ("Translator: " ^ name ^ " needs a fact that is not there")
         val {known, commands} = List.foldl need script (List.map (put values) needs)
-      in {known = List.map (put values) makes @ known, commands = Call (Any (Variable name), put values env) :: commands} end
+      in {known = List.map (put values) makes @ known, commands = command (name, put values env) :: commands} end
+    val use_part = use_part_by (fn (name, env) => Call (Any (Variable name), env))
+    val use_through = use_part_by Through                  (* env must have the variable with the name of the part *)
     local
       val [l, i, p, q, r, p', q'] = List.map X ["l", "i", "p", "q", "r", "p'", "q'"]
       val list = fact StageRules.list [l]
@@ -218,6 +227,8 @@ struct
         val names = List.foldl (fn (p : part, names) => (#name p, named names (program_of p)) :: names) [(self_name, itself)] basic_parts
       in (replace_name, named names (replace_program program_of)) :: names end
     val translate_step = named names (step_program digits_term (Variable replace_name))
-    val translator = again (Const (coded (translate_loop translate_step)), Input)
+    (* the loop f for the input. f is a large term, so it is written only once *)
+    fun start f = Seq (Both (Const f, Input), again (Fst, Snd))
+    val translator = start (coded (translate_loop translate_step))
   end
 end;
