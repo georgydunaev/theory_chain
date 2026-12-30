@@ -8,7 +8,7 @@ functor StepTranslation (structure Before : STAGE03 structure S : STAGE04 where 
                          val definitions : Kernel.theorem list
                          val source_rules : CheckerNames.rule list val target_rules : CheckerNames.rule list
                          val dropped : int val main_rule : int
-                         val program_names : string list       (* the names of the programs that are not in translator.ML, but not those of the parts of a recursion *)
+                         val programs : (string * CheckerNames.prog) list    (* the names of all programs that are used, and the programs without names *)
                          val step_named : CheckerNames.prog    (* the program for one step, with these names *)
                          val translator : CheckerNames.prog) =
 struct
@@ -19,6 +19,7 @@ struct
   val self_name = Tr.self_name
   val copied = List.length target_rules                    (* the rules from this number on are the new ones *)
   val basic_names = self_name :: List.map (fn p : part => #name p) Tr.basic_parts
+  val program_names = List.filter (fn x => not (List.exists (fn y => x = y) basic_names)) (List.map #1 programs)
   fun same_facts _ _ th = th
 
   (* ---- the parts without recursion ---- *)
@@ -445,13 +446,25 @@ struct
     in to_tuple (translation_body ready) [longer_s, longer] [s_new, l_new] (and_intro th (is (all_ready ready longer) all)) end
   fun all_steps ready = over_tuples [sv, yv] source (translation_body ready) (no_steps ready :: List.tabulate (List.length source_rules, one_step ready))
   (* ---- the programs for their names ---- *)
-  (* x: what p does is what p does *)
+  (* [WHY] The programs without names are large terms. So each one gets its law without names first, beginning with the programs that use no
+     other. Then the theorem about the whole program is still small when they are put into its assumptions.
+     entry: a name, the program for it, and what is known about this program, without assumptions *)
+  type entry = string * term * theorem list
+  fun full_program x = case List.find (fn (y, _) => x = y) programs of SOME (_, prog) => prog | NONE => raise Fail ("full_program: " ^ x)
+  fun put_entry ((x, program, known) : entry, th) =
+    let val hyps = List.filter (free x) (assumptions th)
+    in if List.null hyps andalso not (free x (statement th)) then th else
+         List.foldl (fn (_, th) => case statement th of
+             Implies (p, _) => (case List.find (fn h => statement h = p) known of
+                 SOME h => use h th | NONE => raise Fail ("put_entry: an assumption about " ^ x ^ " has no proof"))
+           | _ => raise Fail "put_entry") (all_elim program (generalisation x (given hyps th))) hyps end
+  fun put_entries (entries : entry list) th = List.foldl put_entry th entries
+  (* what p does is what p does *)
   fun does_itself_too p = let val h = gives (p, v "m.x", v "m.y") in close ["m.x", "m.y"] (discharge h (assume h)) end
-  fun set_of_program prog = prog_set (program_sets @ digits_sets @ numbers) prog
-  (* prog for the name x, if th assumes only that x is a set, and does (prog, x) *)
-  fun put_does (x, prog) th =
-    let val p = coded prog
-    in put_program (x, p) [(Set (v x), set_of_program prog), (does (p, v x), does_itself_too p)] th end
+  (* sets: that the constants of the program are sets, if these are not in digits_sets or numbers *)
+  fun add_entry sets (x, prog, known) entries : entry list = entries @ [(x, coded prog, prog_set (sets @ digits_sets @ numbers) prog :: known)]
+  fun add_law sets (x, law) entries = add_entry sets (x, full_program x, [put_entries entries law]) entries
+  fun add_does (x, prog) entries = add_entry [] (x, prog, [does_itself_too (coded prog)]) entries
   val itself_full = Tr.itself_program part_program
   fun without_itself_parts th =
     let
@@ -459,15 +472,18 @@ struct
           put_program (#name p, coded_part p) [set_proof (#name p, part_program p), (law_formula (branch_spec (v (#name p)) (p, extra)), law)] th)
         (discharge does_itself th) (ListPair.zipEq (itself_branches, itself_laws))
     in case statement th of Implies (does_all, _) => use (assume does_all) th | _ => raise Fail "without_itself_parts" end
-  (* programs_out: takes out the names in program_names *)
-  fun without_names programs_out th =
+  (* more: adds the entries for the programs in program_names *)
+  fun without_names more th =
     let
-      val th = programs_out (put_does (step_name, step_named) (put_does (loop_name, loop_named) th))
-      val th = List.foldl (fn ((p : part, {law, ...} : law), th) =>
-          put_program (#name p, coded_part p) [set_proof (#name p, part_program p), (law_formula (part_spec (v (#name p)) p), law)] th)
-        th (List.rev (ListPair.zipEq (Tr.basic_parts, basic_laws)))
-      val h = law_formula (part_spec self Tr.itself_spec)
-    in put_does (self_name, itself_full) (without_itself_parts (use (is h (#law itself_works)) (discharge h th))) end
+      val itself_law = without_itself_parts (#law itself_works)
+      val th = without_itself_parts (use (#law itself_works) (discharge (statement (#law itself_works)) th))
+      val itself_entry = add_does (self_name, itself_full) []
+      val entries = add_entry [] (self_name, itself_full, [does_itself_too (coded itself_full), put_entries itself_entry itself_law]) []
+      val entries = List.foldl (fn ((p : part, {law, ...} : law), entries) => add_law [] (#name p, law) entries) entries (ListPair.zipEq (Tr.basic_parts, basic_laws))
+      val entries = more entries
+      val step_full = Tr.named programs step_named
+      val entries = add_does (loop_name, Tr.named [(step_name, step_full)] loop_named) (add_does (step_name, step_full) entries)
+    in put_entries entries th end
 
   (* ---- the theorem ---- *)
   (* s, l: for a correct proof s of what is in l, by the source rules, the program gives steps s1 that are a correct proof by the target
@@ -481,7 +497,7 @@ struct
     in every ["tr.steps", "tr.facts"] (chain [Set all_s, Set all_l, In (Ordered (all_s, all_l), correct_source)]
          (Exists (s1_name, Exists (y1_name, conj [Set s1, Set y1, In (Ordered (s1, y1), correct_target), In (Triple (translator, all_s, s1), results), all_in])))) end
   val translator_statement = conclusion (coded translator, Results, CorrectSteps source_rules, CorrectSteps target_rules, Listed)
-  fun translator_correct (ready, programs_out) =
+  fun translator_correct (ready, more) =
     let
       val hyps = [Set all_s, Set all_l, In (Ordered (all_s, all_l), c2)]
       val known = List.map assume hyps
@@ -493,7 +509,7 @@ struct
           val (_, run) = run_program {known = s1_set :: known @ program_sets, unfold = fn _ => fn _ => fn _ => (Set_tree s1, run)} [Any loop] start (Set_tree all_s)
           fun body (s1, y1) = conj [Set s1, Set y1, correct (s1, y1), gives (coded start, all_s, s1), inside (all_l, y1)]
         in witness (s1, s1_name, Exists (y1_name, body (v s1_name, v y1_name))) (witness (y1, y1_name, body (s1, v y1_name)) (join [s1_set, y1_set, right, run, ins])) end)
-      val th = without_names programs_out (close ["tr.steps", "tr.facts"] (given hyps th))
+      val th = without_names more (close ["tr.steps", "tr.facts"] (given hyps th))
       val th = about_results th
       val th = List.foldl (fn (m, th) => with_class m th) th (List.map K_.P.M.meaning
         [("tr.cr", Clauses.Least target_clauses, target_clauses),

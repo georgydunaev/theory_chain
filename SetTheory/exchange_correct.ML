@@ -7,7 +7,7 @@ struct
   structure Common = StepTranslation (structure Before = Before structure S = S val definitions = definitions
     val source_rules = StageRules.stage03_rules val target_rules = StageRules.stage02_rules
     val dropped = StageRules.exchanged val main_rule = E.leibniz_rule
-    val program_names = List.filter (fn x => not (List.exists (fn (y, _) => x = y) Translator.names)) (List.map #1 E.names)
+    val programs = E.names
     val step_named = E.step_program Translator.digits_term (CheckerNames.Any (Terms.Variable (#name E.leibniz)))
     val translator = E.translator)
   open Terms S Common.W.K_.P.M.H.Tools.Rules Common.W.K_.P.M Names Common.W.K_.P.M.H CodeNames QuantifierNames ProgramNames ProofNames CheckerNames CorrectNames Common.W.K_.P Common.W.K_ Common.W Common
@@ -244,23 +244,18 @@ struct
     in ((v leibniz_name, value env, s1, y1, List.map value makes), th) end
   val ready_facts : ready = {names = exchanged_vars, at = ready_at, longer = fn _ => fn _ => fn _ => fn _ => fn th => th, new = new_ready, main = main}
 
-  (* ---- the programs for their names ---- *)
-  fun programs_out th =
+  (* ---- the programs for their names: each uses only those before it ---- *)
+  fun more entries =
     let
-      val candidates = List.concat (List.map (fn (_, n) => List.tabulate (4, candidate_set n)) new_programs)
-      fun part_out ((part as (p : part, _, _), {law, ...} : law), th) =
-        put_program (#name p, coded_part p) [set_proof (#name p, part_program p), (law_formula (spec_of (v (#name p)) part), law)] th
-      val th = part_out ((leibniz_part, leibniz_law), th)
-      val th = put_does (exchange_name, E.exchange_program part_program) th
-      val th = put_program (#name E.left_spec, coded left_named) [set_proof (#name E.left_spec, left_named), (law_formula (spec_of (v (#name E.left_spec)) left_part), #law left_law)] th
-      val th = List.foldl (fn (((f, n), law), th) =>
-          put_program (f, coded (E.fresh_program n)) [(Set (v f), prog_set (candidates @ numbers) (E.fresh_program n)), (new_formula (v f, n), law)] th)
-        th (ListPair.zipEq (new_programs, new_laws))
-    in List.foldl part_out th (List.rev (ListPair.zipEq (simple_parts, simple_laws))) end
+      val entries = List.foldl (fn (((p : part, _, _), {law, ...} : law), entries) => add_law [] (#name p, law) entries) entries (ListPair.zipEq (simple_parts, simple_laws))
+      val entries = List.foldl (fn (((x, n), law), entries) => add_law (List.tabulate (4, candidate_set n)) (x, law) entries) entries (ListPair.zipEq (new_programs, new_laws))
+      val entries = add_law [] (#name E.left_spec, #law left_law) entries
+      val entries = add_does (exchange_name, full_program exchange_name) entries
+    in add_law [] (leibniz_name, #law leibniz_law) entries end
 
   (* s, l: for a correct proof s of what is in l, by the rules of Stage03, the program gives a correct proof by the rules of Stage02 of all
      that is in l but the facts "y is x with some i replaced by j" *)
-  val translator_correct = Common.translator_correct (ready_facts, programs_out)
+  val translator_correct = Common.translator_correct (ready_facts, more)
   (* and the checker for Stage02 accepts it, with the same theorems *)
   val theorems_kept = Common.theorems_kept translator_correct
 end;
