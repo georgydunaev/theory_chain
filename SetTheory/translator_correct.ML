@@ -571,13 +571,12 @@ struct
     let val p = coded prog
     in put_program (x, p) [(Set (v x), set_of_program prog), (does (p, v x), does_itself_too p)] th end
   val itself_full = Tr.itself_program part_program
-  (* the law of the program itself, without the names of its parts *)
-  val itself_law =
+  fun without_itself_parts th =
     let
       val th = List.foldl (fn (((p : part, extra), {law, ...} : law), th) =>
           put_program (#name p, coded_part p) [set_proof (#name p, part_program p), (law_formula (branch_spec (v (#name p)) (p, extra)), law)] th)
-        (discharge does_itself (#law itself_works)) (ListPair.zipEq (itself_branches, itself_laws))
-    in case statement th of Implies (does_all, _) => use (assume does_all) th | _ => raise Fail "itself_law" end
+        (discharge does_itself th) (ListPair.zipEq (itself_branches, itself_laws))
+    in case statement th of Implies (does_all, _) => use (assume does_all) th | _ => raise Fail "without_itself_parts" end
   fun without_names th =
     let
       val th = put_does (replace_name, Tr.replace_program part_program) (put_does (step_name, step_named) (put_does (loop_name, loop_named) th))
@@ -585,7 +584,7 @@ struct
           put_program (#name p, coded_part p) [set_proof (#name p, part_program p), (law_formula (part_spec (v (#name p)) p), law)] th)
         th (List.rev (ListPair.zipEq (Tr.basic_parts, basic_laws)))
       val h = law_formula (part_spec self Tr.itself_spec)
-    in put_does (self_name, itself_full) (use (is h itself_law) (discharge h th)) end
+    in put_does (self_name, itself_full) (without_itself_parts (use (is h (#law itself_works)) (discharge h th))) end
 
   (* ---- the theorem ---- *)
   (* s, l: for a correct proof s of what is in l, by the rules of Stage02, the program gives steps s1 that are a correct proof by the rules of
