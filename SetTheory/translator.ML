@@ -14,7 +14,7 @@ struct
        far. The result is s with more steps in front ---- *)
     datatype command = Step of int * pattern list          (* one step: the number of the rule, the values of its variables *)
       | Call of prog * pattern                             (* the program, for the input (pattern, the steps so far) *)
-      | Again of pattern                                   (* the program self, for the input ((self, pattern), the steps so far) *)
+      | Again of string * pattern                          (* f, for the input ((f, pattern), the steps so far). env has the variable f *)
     (* the place of the variable x in env *)
     fun place_in env x =
       let
@@ -35,7 +35,7 @@ struct
       case command of
         Step (k, values) => Both (Const (number 6), Both (Both (Const (digits_term k), filled env (tuple values)), Snd))
       | Call (f, pattern) => Seq (Both (filled env pattern, Snd), f)
-      | Again pattern => let val self = place_in env "self" in Seq (Both (self, Both (Both (self, filled env pattern), Snd)), Go) end
+      | Again (f, pattern) => let val self = place_in env f in Seq (Both (self, Both (Both (self, filled env pattern), Snd)), Go) end
     fun writer env commands =
       case commands of
         [] => Snd | [c] => command_program env c
@@ -114,7 +114,7 @@ struct
             mp_under (a, to (p', p), to (p', q)), lifted (p', to (q, q')), frege (p', q, q'),
             mp (to (p', to (q, q')), to (to (p', q), to (p', q'))), followed (a, to (p', q), to (p', q'))] end
       (* input (self, (i, p)), for a formula p: p is a formula, i is free for i in p, and p[i/i] is p. By recursion over p *)
-      val self_name = "tr.itself"
+      val (self_name, replace_name) = ("tr.itself", "tr.replace")
       fun itself_facts p = [is_formula p, fact StageRules.free_for [i, i, p], fact StageRules.becomes [i, i, p, p]]
       val itself_spec : part = {name = self_name, env = D (K (Variable self_name), D (i, p)), needs = [is_formula p], makes = itself_facts p, commands = []}
       fun itself (i', p') = use_part itself_spec [("i", i'), ("p", p')]
@@ -126,14 +126,13 @@ struct
             rule 37 [("l", l), ("i", i), ("p", inside)], rule 7 [("i", i), ("p", p)],
             rule 34 [("l", l), ("i", i), ("p", a), ("q", q)], mp (all (i, inside), to (a, all (i, q)))] end
       (* each form of p, or for a member relation each case, with the commands *)
-      val self = X "self"
       fun itself_part name form steps : part =
         let
           val {known, commands} = List.foldl (fn (step, script) => step script) {known = [], commands = []} steps
           val _ = if List.all (fn p => List.exists (fn q => p = q) known) (List.map (put [("i", i), ("p", form)]) (itself_facts p)) then () else raise Fail name
-        in {name = name, env = D (self, D (i, form)), needs = [], makes = List.map (put [("i", i), ("p", form)]) (itself_facts p), commands = List.rev commands} end
+        in {name = name, env = D (X self_name, D (i, form)), needs = [], makes = List.map (put [("i", i), ("p", form)]) (itself_facts p), commands = List.rev commands} end
       fun itself_again q ({known, commands} : script) : script =
-        {known = List.map (put [("i", i), ("p", q)]) (itself_facts p) @ known, commands = Again (D (i, q)) :: commands}
+        {known = List.map (put [("i", i), ("p", q)]) (itself_facts p) @ known, commands = Again (self_name, D (i, q)) :: commands}
       fun member (a, b) = C (3, D (a, b))
       val [a, b, k] = List.map X ["a", "b", "k"]
       fun member_part name (a, b) n values =
@@ -160,9 +159,9 @@ struct
         let
           val {known, commands} = List.foldl (fn (step, script) => step script) {known = needs, commands = []} steps
           val _ = if List.all (fn p => List.exists (fn q => p = q) known) (replace_makes (x, y)) then () else raise Fail name
-        in {name = name, env = D (self, D (here, D (x, y))), needs = needs, makes = replace_makes (x, y), commands = List.rev commands} end
+        in {name = name, env = D (X replace_name, D (here, D (x, y))), needs = needs, makes = replace_makes (x, y), commands = List.rev commands} end
       fun replaced (p, p') ({known, commands} : script) : script =
-        {known = replace_makes (p, p') @ known, commands = Again (D (here, D (p, p'))) :: commands}
+        {known = replace_makes (p, p') @ known, commands = Again (replace_name, D (here, D (p, p'))) :: commands}
       val premises = [proves l (to (a, b)), proves l (to (b, a))]
       (* here nothing says that p is a formula: the program for i and p writes this too, for any i *)
       val replace_same = replace_part "tr.r0" [list] (p, p)
@@ -217,8 +216,8 @@ struct
       let
         val itself = itself_program program_of
         val names = List.foldl (fn (p : part, names) => (#name p, named names (program_of p)) :: names) [(self_name, itself)] basic_parts
-      in ("tr.replace", named names (replace_program program_of)) :: names end
-    val translate_step = named names (step_program digits_term (Variable "tr.replace"))
+      in (replace_name, named names (replace_program program_of)) :: names end
+    val translate_step = named names (step_program digits_term (Variable replace_name))
     val translator = again (Const (coded (translate_loop translate_step)), Input)
   end
 end;

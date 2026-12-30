@@ -65,8 +65,9 @@ struct
   (* ---- patterns ---- *)
   fun variables_in p = case p of X x => [x] | K (Variable x) => [x] | K _ => [] | D (a, b) => variables_in a @ variables_in b | C (_, a) => variables_in a
   fun distinct xs = List.foldl (fn (x, ys) => if List.exists (fn y => y = x) ys then ys else ys @ [x]) [] xs
+  fun is_program x = Char.contains x #"."                  (* the names of programs have a point, other variables of patterns have none *)
   fun env_tree p = case p of
-      X "self" => Program (Any (v "self")) | X x => Set_tree (v x) | K (Variable x) => Program (Any (v x)) | K _ => Nothing
+      X x => if is_program x then Program (Any (v x)) else Set_tree (v x) | K (Variable x) => Program (Any (v x)) | K _ => Nothing
     | D (a, b) => Pair_tree (env_tree a, env_tree b) | C (n, a) => Pair_tree (Number n, env_tree a)
   (* the value is a set, if the variables are. sets: theorems about these *)
   fun set_of_value sets p = case p of
@@ -88,7 +89,7 @@ struct
   fun no_extra (_ : term) = [] : formula list
   (* the law that a part of the program has, where its name is the variable f *)
   fun part_spec f ({env, needs, makes, ...} : Translator.part) =
-    {vars = List.filter (fn x => x <> "self" andalso not (Char.contains x #".")) (distinct (variables_in env)), f = f, env = env, needs = needs, extra = no_extra, makes = makes}
+    {vars = List.filter (not o is_program) (distinct (variables_in env)), f = f, env = env, needs = needs, extra = no_extra, makes = makes}
   fun match vars pattern actual found =
     case (pattern, actual) of
       (X x, _) => if List.exists (fn y => y = x) vars then
@@ -99,8 +100,8 @@ struct
     | (C (n, a), C (m, b)) => if n = m then match vars a b found else NONE
     | _ => NONE
 
-  (* ---- a list of commands: the proof of its result. sets: that the variables are sets. laws: for the programs that are called, also for self
-     (its env begins with self). state: the steps s so far, with what is known: which facts occur in y ---- *)
+  (* ---- a list of commands: the proof of its result. sets: that the variables are sets. laws: for the programs that are called, also for
+     a program that calls itself. state: the steps s so far, with what is known: which facts occur in y ---- *)
   (* f, g, e, s, s1, s2: first f, then g *)
   val then_law =
     let
@@ -158,7 +159,7 @@ struct
     | [] => raise Fail "Writers: no law for a program"
   fun called laws command = case command of
       Call (Any t, pattern) => law_for_input laws (t, pattern)
-    | Again pattern => law_for_input laws (v "self", D (X "self", pattern)) | _ => raise Fail "Writers: a call without a name"
+    | Again (f, pattern) => law_for_input laws (v f, D (X f, pattern)) | _ => raise Fail "Writers: a call without a name"
   fun rule_values k ts = let val {variables, ...} : rule = List.nth (target_rules, k) in ListPair.zipEq (variables, ts) end
   fun needs_of laws command =
     case command of
