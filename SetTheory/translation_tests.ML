@@ -7,6 +7,7 @@ struct
   in
     exception No_result
     val constants = (Nil, nil_tree) :: (No_parts, Nothing) :: List.tabulate (13, fn n => (number n, Number n)) @
+      List.tabulate (12, fn n => (value (C (n, K No_parts)), Pair_tree (Number n, Nothing))) @
       List.tabulate (List.length stage03_rules, fn k => (Translator.digits_term k, digits_tree (digits Translator.width k)))
     (* programs: with their codes, or other constants with their values. What was found before is kept, because the programs are large terms *)
     fun runner programs =
