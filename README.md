@@ -98,7 +98,7 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   the rules. `SetTheory/checker_test.ML`: the theorem for a small list of rules, a proof that the program accepts, and one that it
   refuses.
   `SetTheory/axioms.ML`: codes of the axioms of set theory.
-  `SetTheory/stage_checkers.ML`: the rules of the four stages for this program, and the theorem that all it accepts is provable
+  `SetTheory/stage_checkers.ML`: the rules of all stages, from Stage00 to Stage04, for this program, and the theorem that all it accepts is provable
   in the stage. `SetTheory/stage_checkers_test.ML`: what the rules of Stage01 to Stage03 prove, and a
   run on a proof that uses the axiom of the empty set.
   `SetTheory/stage04_checker_test.ML`: the statement for Stage04, a small proof that the program accepts, and the theorem that
@@ -107,6 +107,7 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   then there is a correct proof of x. `SetTheory/complete_test.ML`: this for a small list of rules.
   `SetTheory/stage_complete.ML`: the rules of `stage_checkers.ML` prove each theorem of the stage, so the program accepts a proof
   of each. `SetTheory/stage_complete_test.ML`, `stages_complete_test.ML`, `stage04_complete_test.ML`: the statements.
+  `SetTheory/stage00_checker_test.ML`: both statements for Stage00, and a small proof.
   `SetTheory/correct_proofs.ML`: what a list of steps for the checker is in which no step is wrong, and what it proves.
   `SetTheory/translator.ML`: a program that turns proofs in Stage02 into proofs in Stage01. `SetTheory/writers.ML`: tools for proofs
   about programs that write proofs. `SetTheory/translator_correct.ML`: the theorem that the result of this program is always correct:
@@ -115,7 +116,7 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   `SetTheory/exchange_translator.ML`, `exchange_correct.ML`, `exchange_test.ML`: the same from Stage03 to Stage02.
   `SetTheory/deduction_translator.ML`, `deduction_correct.ML`, `deduction_test.ML`: the same from Stage01 to Stage00. Stage00 has no
   assumptions, so a theorem p with the assumptions l becomes the chain of implications (l => p), as in `Stage01/THEOREM.md`.
-  `SetTheory/stage00_rules.ML`: the rules of Stage00 for the checker, and what (l => p) is.
+  `SetTheory/stage00_rules.ML`: what (l => p) is.
   `SetTheory/step_translation.ML`: what the three proofs have in common. `SetTheory/translation_tests.ML`: what the tests have in common.
   `SetTheory/natural.ML`: the coded logic of Stage01, and tools for proofs about it.
   `SetTheory/hilbert.ML`: small proofs in the coded logics.
