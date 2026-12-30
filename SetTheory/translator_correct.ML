@@ -57,7 +57,6 @@ struct
            val run = cut [th] (values (assume does_f) [Ordered (e, sv), s1])
          in has_result (v f, e, sv, yv, makes) (s1, y1) (a :: b :: c :: run :: rest) end
        | _ => raise Fail "chosen") end
-(*#*)
   (* the laws of the parts are assumed for their names. known: the variables of p are sets, and the program works for its parts *)
   val basic_hyps = [Set sv, Set yv, correct (sv, yv)]
   fun itself_result p = result_formula (self, value (D (X self_name, D (X "i", p))), sv, yv, List.map value (itself_makes (X "i", p)))
@@ -92,7 +91,6 @@ struct
         val p = Tr.all (X "k", X "p")
         val cases = List.map (by_part (List.map assume hyps) p) [(b_all_i, [same ("k", "i")]), (b_all_k, [differ ("k", "i")])]
     in close ["k", "p"] (given hyps (works_from p (by cases (itself_result p)))) end
-(*#*)
   (* ---- if a correct proof has the fact that p is a formula, then the program works for p. By induction over correct proofs ---- *)
   (* facts with different numbers are different: for (m, s) and (n, t), if s and t are sets *)
   fun not_equal (m, s) (n, t) known =
@@ -168,7 +166,6 @@ struct
         in to_tuple body [Cons (step, cs), Cons (result, cl)] [s_new, l_new]
              (generalisation "tr.p" (given [Set tp, h] (by [either, first, later] goal))) end
     in over_tuples [sv, yv] target body (empty :: List.tabulate (List.length target_rules, step)) end
-(*#*)
   (* the program for i and p, for each p that is a formula by what was proved so far *)
   val formulas_law =
     let
@@ -234,7 +231,6 @@ struct
     chosen (replace_name, replace_named, does_replace, replace_names) (replace_spec (v (#name p)) (p, extra), #name p) (known @ List.map assume basic_hyps)
   val [r_same, r_here, r_to, r_all] = replace_branches
   fun replace_result (x, y) = result_formula (rp, value (replace_env (x, y)), sv, yv, List.map value (Tr.replace_makes (x, y)))
-(*#*)
   (* a program for its name x in th. proofs: for each assumption of th with this name, the assumption and its proof for the program *)
   fun put_program (x, program) proofs th =
     let
@@ -269,7 +265,6 @@ struct
   val law_here = case_law r_here [differ ("a", "b")]
   val law_to = case_law r_to (other_conditions (to_x, to_y))
   val law_all = case_law r_all (other_conditions (all_x, all_y))
-(*#*)
   (* ---- the whole program, by induction over the correct proofs for the rules of Stage02 ---- *)
   val source_rules = R.stage02_rules
   val c2 = v "tr.c2"
@@ -370,7 +365,6 @@ struct
         | differ _ _ = raise Fail "other_digits: the same"
     in List.mapPartial (fn j => if j = k then NONE else SOME (is (Not (Equal (Tr.digits_term k, Tr.digits_term j)))
          (differ (digits Tr.width k) (digits Tr.width j)))) new_rules end
-(*#*)
   val works_in = is (every ["tr.s", "tr.y"] (chain [Set sv, Set yv, correct (sv, yv)] (all_work yv)))
     (close ["tr.s", "tr.y"] (given [Set sv, Set yv] formulas_law))
   val program_sets = List.map (assume o Set o v) loop_names
@@ -441,7 +435,6 @@ struct
            in finish facts (works_x, works_y) (all_x, all_y) (cases facts works_x (all_x, all_y) (fn others =>
                 apply law_all others [X "i", xp, xp'] (in_y free (List.nth (premises, 1)) :: needed) [first, all])) end
        | _ => raise Fail "new_ready" end
-(*#*)
   (* ---- one step more ---- *)
   fun runs_loop known (s1, run_rest) steps (s2, run_step) =
     let
@@ -559,9 +552,7 @@ struct
           in discharge e (Q.replace (List.map turn equal) (is (ready_at ts longer) th) goal) end
       val all = close vs (given (List.map Set vts @ [h]) (by [either, first, later] goal))
     in to_tuple translation_body [longer_s, longer] [s_new, l_new] (and_intro th (is (all_ready longer) all)) end
-(*#*)
   val all_steps = over_tuples [sv, yv] source translation_body (no_steps :: List.tabulate (List.length source_rules, one_step))
-(*#*)
   (* ---- the programs for their names ---- *)
   (* x: what p does is what p does *)
   fun does_itself_too p = let val h = gives (p, v "m.x", v "m.y") in close ["m.x", "m.y"] (discharge h (assume h)) end
@@ -616,4 +607,32 @@ struct
         [("tr.cr", Clauses.Least target_clauses, target_clauses),
          ("tr.c2", Clauses.Least (correct_clauses oc source_rules), correct_clauses oc source_rules), ("pf.oc", Listed, listed_clauses)])
     in is translator_statement th end
+
+  (* s, l, x: if s is a correct proof in Stage02 and it proves x, a pair of a list and a formula, then the program gives steps s1 for s, and
+     the checker for Stage01 accepts s1 and x is in its result. accepted: what CompleteChecker.accepted_law says about the rules of Stage01 *)
+  val x = v "tr.x"
+  val x_fact = Ordered (number R.proved, x)
+  fun accepted_translation (s1, y1) =
+    conj [Set s1, Set y1, In (Triple (coded Tr.translator, all_s, s1), Results), In (Triple (coded (checker target_rules), s1, y1), Results),
+      In (Ordered (x_fact, y1), Listed)]
+  val kept_statement = every ["tr.steps", "tr.facts", "tr.x"] (chain [Set all_s, Set all_l, Set x, In (Ordered (all_s, all_l), CorrectSteps source_rules),
+      In (Ordered (x_fact, all_l), Listed)] (Exists (s1_name, Exists (y1_name, accepted_translation (v s1_name, v y1_name)))))
+  fun theorems_kept accepted =
+    let
+      val hyps = [Set all_s, Set all_l, Set x, In (Ordered (all_s, all_l), CorrectSteps source_rules), In (Ordered (x_fact, all_l), Listed)]
+      val known = List.map assume hyps
+      val th = cut [hd known, List.nth (known, 1), List.nth (known, 3)] (values translator_correct [all_s, all_l])
+      val fact_set = by [pair_set (number R.proved, x), number_set R.proved, assume (Set x)] (Set x_fact)
+      val (s1, y1) = new_pair ()
+      val th = take s1 th (fn h => take y1 h (fn h =>
+        let
+          val [s1_set, y1_set, right, run, all_in] = split h 5
+          val (s1, y1) = (v s1, v y1)
+          val runs = cut [s1_set, y1_set, right] (values accepted [s1, y1])
+          val not_dropped = discharge (is_dropped x_fact) (take "tr.d'" (assume (is_dropped x_fact)) (fn h =>
+            by [not_equal (R.proved, x) (dropped, v "tr.d'") [and_left h, assume (Set x)], h] False))
+          val there = by [cut [fact_set, List.last known] (values all_in [x_fact]), not_dropped] (In (Ordered (x_fact, y1), Listed))
+          val all = is (accepted_translation (s1, y1)) (join [s1_set, y1_set, run, runs, there])
+        in witness (s1, s1_name, Exists (y1_name, accepted_translation (v s1_name, v y1_name))) (witness (y1, y1_name, accepted_translation (s1, v y1_name)) all) end))
+    in is kept_statement (close ["tr.steps", "tr.facts", "tr.x"] (given hyps th)) end
 end;
