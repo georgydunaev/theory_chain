@@ -225,7 +225,7 @@ Start: variables, (x in y), _|_, (A -> B), (all x A), FFI, two more axioms, gene
               for each correct proof in the stage they give a correct proof in the stage before of the same theorems, also in
               the checker of 4.2. Stage00 has no assumptions: there a theorem p with the assumptions l is (l => p).
               Missing: Stage04 to Stage03. And for the rules of Stage00 (stage00_rules.ML) the theorem of 4.2 is not proved yet,
-              that what the checker accepts is provable in Stage00, as SetTheory/provable.ML says it.
+              that what the checker accepts is provable in Stage00, as SetTheory/quantifiers.ML says it.
 
 4.2  Verified proof checker
      Theorem: if the checker accepts, there is a proof. For each theorem it accepts some proof.
