@@ -6,9 +6,12 @@
 structure Names =
 struct
   local
-    open Terms
-    fun class ts p = let val x = L.other_than (List.concat (List.map variables_of_term ts)) in Class (x, p (Variable x)) end
+    open Terms NewNames
+    fun new_name ts = hd (new_names 1 ts)
+    fun class ts p = let val x = new_name ts in Class (x, p (Variable x)) end
   in
+    (* the same formula as that of the language, made faster *)
+    fun Set t = let val y = new_name [t] in Exists (y, In (t, Variable y)) end
     val EmptyClass = class [] (fn _ => False)
     val AllSets = class [] (fn _ => Not False)                                          (* the class of all sets *)
     fun Pair (s, t) = class [s, t] (fn x => Or (Equal (x, s), Equal (x, t)))        (* {s, t} *)
@@ -16,10 +19,11 @@ struct
     (* (s, t), the class {{s}, {s, t}}, as {x | (exists y ((y = s) and (exists z ((z = t) and (x is {y} or {y, z})))))}. So s and t
        occur only once: with {{s}, {s, t}} written out, s would occur three times, and nested pairs would be very large *)
     fun Ordered (s, t) =
-      let val y = L.other_than (variables_of_term s @ variables_of_term t)
-          val z = L.other_than (y :: variables_of_term s @ variables_of_term t)
-          val (u, v) = (Variable y, Variable z)
-      in class [s, t, u, v] (fn x => Exists (y, And (Equal (u, s), Exists (z, And (Equal (v, t), Or (Equal (x, Single u), Equal (x, Pair (u, v)))))))) end
+      case new_names 3 [s, t] of
+        [y, z, x] =>
+          let val (u, v, w) = (Variable y, Variable z, Variable x)
+          in Class (x, Exists (y, And (Equal (u, s), Exists (z, And (Equal (v, t), Or (Equal (w, Single u), Equal (w, Pair (u, v)))))))) end
+      | _ => raise Fail "Ordered"
     fun Union (s, t) = class [s, t] (fn x => Or (In (x, s), In (x, t)))
     fun Intersection (s, t) = class [s, t] (fn x => And (In (x, s), In (x, t)))
     fun Difference (s, t) = class [s, t] (fn x => And (In (x, s), Not (In (x, t))))
@@ -27,7 +31,7 @@ struct
     fun The (y, p) = class [Class (y, p)] (fn z => Exists (y, And (p, In (z, Variable y))))
     (* f(t): the only set y with ((t, y) in f). Without "set" there may be many: for all y that are not sets, (t, y) is (t, t) *)
     fun Value (f, t) =
-      let val y = L.other_than (variables_of_term f @ variables_of_term t) in The (y, And (Set (Variable y), In (Ordered (t, Variable y), f))) end
+      let val y = new_name [f, t] in The (y, And (Set (Variable y), In (Ordered (t, Variable y), f))) end
   end
 end;
 

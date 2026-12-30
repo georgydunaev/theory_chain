@@ -8,7 +8,10 @@ structure CodeNames =
 struct
   local
     open Terms Names Symbols
-    fun number 0 = NumberNames.zero | number i = NumberNames.after (number (i - 1))
+    fun new_number 0 = NumberNames.zero | new_number i = NumberNames.after (new_number (i - 1))
+    (* [WHY] These terms are needed all the time, so the small ones are made only once *)
+    val small_numbers = Vector.tabulate (128, new_number)
+    fun number i = if i < 128 then Vector.sub (small_numbers, i) else new_number i
     val (i, j, p, q) = (Variable "i", Variable "j", Variable "p", Variable "q")
     fun code name xs kind parts = symbol name xs (Ordered (number kind, parts))
     val falsum = code "falsum" [] 0 EmptyClass

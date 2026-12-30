@@ -124,6 +124,7 @@ struct
         fun layers n env = if n >= top then [tree_of (fn a => a) leaves] else
           let val env = D (env, tree_of (fn p => (1, p)) (List.filter (fn p => level p = n) chosen)) in env :: layers (n + 1) env end
       in if List.null chosen then [] else layers 0 env end
+    val library_name = "ct.library"
     fun with_library xs = D (library, tuple (List.map X xs))
     fun class_part name xs needs makes steps : class_part =
       let
@@ -607,7 +608,6 @@ struct
     val new_rules = List.tabulate (List.length StageRules.stage04_rules - first_new, fn n => first_new + n)
     fun step_name k = "ct.step" ^ Int.toString k
     fun new_rule_program k = List.foldr (fn (rule, no) => rule_program rule no) Snd (parts_for k)
-    val library_name = "ct.library"
     (* [WHY] The library is a large term, so it is written only once, before the program looks for the rule *)
     val step_named =
       let

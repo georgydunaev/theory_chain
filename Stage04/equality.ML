@@ -3,6 +3,30 @@
 
    Before is the stage before S. definitions: the theorems of Kernel.define for the names in which something is replaced.
    A law for new variables is proved in Before; then terms are put for these variables. *)
+structure NewNames =
+struct
+  open Terms
+  (* the first k of the names v0, v1, v2, ... that are not in ts. [WHY] For k = 1 this is L.other_than of all variables in ts. But that goes
+     through the list of all variables once for each name, and these terms are large. Here all is done on one way through ts *)
+  fun new_names k ts =
+    let
+      val limit = 200
+      val used = Array.array (limit, false)
+      fun digits (x, i, n) = if i = size x then n else
+        let val c = String.sub (x, i) in if Char.isDigit c then digits (x, i + 1, 10 * n + ord c - ord #"0") else limit end
+      (* names as v07 are never made, so v0 is the only one that may begin with a zero *)
+      fun mark x =
+        if size x > 1 andalso size x < 5 andalso String.sub (x, 0) = #"v" andalso (size x = 2 orelse String.sub (x, 1) <> #"0") then
+          let val n = digits (x, 1, 0) in if n < limit then Array.update (used, n, true) else () end
+        else ()
+      fun formula p = case p of False => () | In (s, t) => (term s; term t) | Implies (p, q) => (formula p; formula q)
+        | Forall (x, p) => (mark x; formula p) | Defined (_, ts) => List.app term ts
+      and term (Variable x) = mark x | term (Class (x, p)) = (mark x; formula p)
+      fun find (0, _) = [] | find (k, n) = if n = limit then raise Fail "new_names" else
+        if Array.sub (used, n) then find (k, n + 1) else ("v" ^ Int.toString n) :: find (k - 1, n + 1)
+    in List.app term ts; find (k, 0) end
+end;
+
 functor TermEquality (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
                       val definitions : Kernel.theorem list) :
 sig
@@ -37,14 +61,12 @@ struct
   structure E = EqualityRules (structure S = Before val definitions = definitions)
   open Terms S Rules
   fun use a f = modus_ponens a f
-  fun new_variables 0 _ = []
-    | new_variables n xs = let val x = L.other_than xs in x :: new_variables (n - 1) (x :: xs) end
   fun sides e = case statement e of Defined ("=", [s, t]) => (s, t) | _ => raise Fail "equality: a premise of another form"
 
   (* law makes a theorem of Before from new variables, one for each term; the result has the terms ts for them.
      names: other variables that the new ones must differ from *)
   fun at_terms names ts law =
-    let val xs = new_variables (List.length ts) (names @ List.concat (List.map variables_of_term ts))
+    let val xs = NewNames.new_names (List.length ts) (List.map Variable names @ ts)
     in List.foldl (fn (t, th) => all_elim t th) (List.foldr (fn (x, th) => generalisation x th) (stage03 (law xs)) xs) ts end
   fun two f [x, y] = f (x, y)
     | two _ _ = raise Fail "two"
