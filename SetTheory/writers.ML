@@ -168,7 +168,7 @@ struct
     | [] => raise Fail "Writers: no law for a program"
   fun called laws command = case command of
       Call (Any t, pattern) => law_for_input laws (t, pattern)
-    | Through (f, pattern) => law_for_input laws (v f, pattern)
+    | Through (f, pattern) => law_for_input laws (v f, pattern) | Computed (_, f, pattern) => law_for_input laws (v f, pattern)
     | Again (f, pattern) => law_for_input laws (v f, D (X f, pattern)) | _ => raise Fail "Writers: a call without a name"
   fun rule_values k ts = let val {variables, ...} : rule = List.nth (target_rules, k) in ListPair.zipEq (variables, ts) end
   fun needs_of laws command =
@@ -221,7 +221,13 @@ struct
              val all = (f, value (put_known found env'), s, y, List.map value makes)
              val new = has_result (coded prog, e, s, y, List.map value makes)
            in (makes, open_result all (is (result_formula all) th) (fn (s1, y1) => fn a :: b :: c :: run' :: rest =>
-                let val (_, run) = run_on setting (s, [s_set, a]) prog (fn _ => fn _ => fn _ => (Set_tree s1, run'))
+                let
+                  (* the computed values: what the programs for them give is known in extra *)
+                  val computed = case command of Computed (values, _, _) => List.map (fn (x, g, p) => (v g, value (D (K (v g), p)), v x)) values | _ => []
+                  fun unfold _ t x = case List.find (fn (g, e, _) => t = g andalso tree_term x = e) computed of
+                      SOME (g, e, z) => (Set_tree z, case List.find (fn h => statement h = gives (g, e, z)) extra of
+                        SOME h => h | NONE => raise Fail "Writers: a computed value is not known") | NONE => (Set_tree s1, run')
+                  val (_, run) = run_on setting (s, [s_set, a]) prog unfold
                 in new (s1, y1) (a :: b :: c :: is (gives (coded prog, Ordered (e, s), s1)) run :: rest) end
               | _ => raise Fail "Writers")) end end
 

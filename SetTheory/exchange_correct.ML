@@ -7,7 +7,7 @@ struct
   structure Common = StepTranslation (structure Before = Before structure S = S val definitions = definitions
     val source_rules = StageRules.stage03_rules val target_rules = StageRules.stage02_rules
     val dropped = StageRules.exchanged val main_rule = E.leibniz_rule
-    val programs = E.names
+    val programs = E.names val basic_parts = Translator.basic_parts
     val step_named = E.step_program Translator.digits_term (CheckerNames.Any (Terms.Variable (#name E.leibniz)))
     val translator = E.translator)
   open Terms S Common.W.K_.P.M.H.Tools.Rules Common.W.K_.P.M Names Common.W.K_.P.M.H CodeNames QuantifierNames ProgramNames ProofNames CheckerNames CorrectNames Common.W.K_.P Common.W.K_ Common.W Common
