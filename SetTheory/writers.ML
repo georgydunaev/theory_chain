@@ -5,7 +5,8 @@
    they prove, then the program has a result, the steps in it are correct too, and they prove some new facts. The law of a list of commands
    follows from the rules of the checker and from the laws of the programs that it calls. *)
 functor Writers (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
-                 val definitions : Kernel.theorem list) =
+                 val definitions : Kernel.theorem list
+                 val target_rules : CheckerNames.rule list) =      (* those of Stage01, or more *)
 struct
   structure K_ = Checker (structure Before = Before structure S = S val definitions = definitions)
   structure R = StageRules
@@ -13,8 +14,7 @@ struct
   type pattern = pattern
   datatype command = datatype Translator.command
 
-  (* ---- the classes, as variables. cr: the correct proofs for the rules of Stage01 ---- *)
-  val target_rules = R.stage01_rules
+  (* ---- the classes, as variables. cr: the correct proofs for target_rules ---- *)
   val cr = v "tr.cr"
   val target_clauses = correct_clauses oc target_rules
   val target = I.assumed cr target_clauses
@@ -199,8 +199,12 @@ struct
            let
              val ({f, env = env', makes, extra = extra', law, ...}, found) = called laws command
              val th = values law (List.map (value o #2) found @ [s, y])
-             val th = cut (List.map (set_of_value sets o #2) found @ [s_set, y_set, correct_here] @ List.map (has state) (needs_of laws command) @
-               List.map (fn p => (case List.find (fn h => statement h = p) extra of SOME h => h | NONE => raise Fail "Writers: what a program needs is not there")) (extra' y)) th
+             val th = cut (List.map (set_of_value sets o #2) found @ [s_set, y_set, correct_here] @ List.map (has state) (needs_of laws command)) th
+             (* what else the program needs: that some variables are different, or what is there already *)
+             val th = List.foldl (fn (_, th) => case statement th of
+                 Implies (p, _) => cut [case (List.find (fn h => statement h = p) extra, p) of (SOME h, _) => h | (_, Implies (Defined _, False)) => by differ p
+                   | _ => raise Fail "Writers: what a program needs is not there"] th
+               | _ => raise Fail "Writers") th (extra' y)
              val makes = List.map (put_known found) makes
              val all = (f, value (put_known found env'), s, y, List.map value makes)
            in open_result all (is (result_formula all) th) (fn (s1, y1) => fn a :: b :: c :: run' :: d :: new =>
