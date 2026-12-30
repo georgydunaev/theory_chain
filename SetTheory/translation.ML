@@ -220,13 +220,6 @@ struct
     chosen (name, named, does_whole whole, name :: List.map (fn ((p, _), _) => #name p) parts) (part_law_spec (v (#name p)) (p, extra), #name p)
       (known @ List.map assume basic_hyps)
   val names = program_names @ basic_names
-  (* a program for its name x in th. proofs: for each assumption of th with this name, the assumption and its proof for the program *)
-  fun put_program (x, program) proofs th =
-    let
-      val hyps = List.filter (free x) (assumptions th)
-      fun proof_of h = case List.find (fn (p, _) => p = h) proofs of SOME (_, th) => th | NONE => raise Fail ("put_program: an assumption about " ^ x ^ " has no proof")
-      val th = generalisation x (given hyps th)
-    in cut (List.map proof_of hyps) (values th [program]) end
   fun set_proof (x, prog) = (Set (v x), prog_set (List.map (assume o Set o v) names @ digits_sets @ numbers) prog)
   fun part_program ({env, commands, ...} : part) = Tr.writer env commands
   (* the names of the parts are not needed any more *)

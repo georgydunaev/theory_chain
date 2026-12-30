@@ -75,6 +75,8 @@ struct
     | D (a, b) => by [pair_set (value a, value b), set_of_value sets a, set_of_value sets b] (Set (value p))
     | C (n, a) => by [pair_set (number n, value a), number_set n, set_of_value sets a] (Set (value p))
 
+  fun distinct_patterns ps = List.foldl (fn (p, qs) => if List.exists (fn q => q = p) qs then qs else qs @ [p]) [] (ps : pattern list)
+
   (* ---- what is known about a program that writes steps ----
      for all values of the variables vars and all s, y: if these are sets, s is correct with the result y, the facts in needs occur in y
      and extra y holds, then the program f has a result for (env, s) as above, with the facts in makes *)
@@ -102,15 +104,21 @@ struct
 
   (* ---- a list of commands: the proof of its result. sets: that the variables are sets. laws: for the programs that are called, also for
      a program that calls itself. state: the steps s so far, with what is known: which facts occur in y ---- *)
-  (* f, g, e, s, s1, s2: first f, then g *)
+  (* f, g, e: what is known about the program "first f, then g", for the input (e, s) and each s *)
+  val [step_a, step_b] = List.map v ["tr.a", "tr.b"]
+  fun then_formula (both, f, g, e) =
+    every ["tr.s", "tr.a", "tr.b"] (chain (List.map Set [sv, step_a, step_b] @ [gives (f, Ordered (e, sv), step_a), gives (g, Ordered (e, step_a), step_b)])
+      (gives (both, Ordered (e, sv), step_b)))
+  fun then_program (f, g) = Seq (Both (Fst, Any f), Any g)
   val then_law =
     let
-      val [f, g, e, s, s1, s2] = List.map v ["tr.f", "tr.g", "tr.e", "tr.s", "tr.a", "tr.b"]
-      val hyps = List.map Set [f, g, e, s, s1, s2] @ [gives (f, Ordered (e, s), s1), gives (g, Ordered (e, s1), s2)]
-      fun unfold _ t _ = if t = f then (Set_tree s1, assume (List.nth (hyps, 6))) else (Set_tree s2, assume (List.nth (hyps, 7)))
-      val (_, th) = run_program {known = List.map (assume o Set) [f, g, e, s, s1, s2], unfold = unfold} [] (Seq (Both (Fst, Any f), Any g))
-        (Pair_tree (Set_tree e, Set_tree s))
-    in close ["tr.f", "tr.g", "tr.e", "tr.s", "tr.a", "tr.b"] (given hyps th) end
+      val [f, g, e] = List.map v ["tr.f", "tr.g", "tr.e"]
+      val sets = List.map Set [f, g, e]
+      val hyps = List.map Set [sv, step_a, step_b] @ [gives (f, Ordered (e, sv), step_a), gives (g, Ordered (e, step_a), step_b)]
+      fun unfold _ t _ = if t = f then (Set_tree step_a, assume (List.nth (hyps, 3))) else (Set_tree step_b, assume (List.nth (hyps, 4)))
+      val (_, th) = run_program {known = List.map assume (sets @ List.take (hyps, 3)), unfold = unfold} [] (then_program (f, g)) (Pair_tree (Set_tree e, Set_tree sv))
+      val th = close ["tr.s", "tr.a", "tr.b"] (given hyps th)
+    in close ["tr.f", "tr.g", "tr.e"] (given sets (is (then_formula (coded (then_program (f, g)), f, g, e)) th)) end
   type state = {s : term, y : term, s_set : theorem, y_set : theorem, correct : theorem, have : (pattern * theorem) list, extra : theorem list}
   fun has ({have, ...} : state) p =
     case List.find (fn (q, _) => p = q) have of SOME (_, th) => th | NONE => raise Fail "Writers: a fact is not there"
@@ -151,7 +159,8 @@ struct
   fun step_law k = case List.find (fn (j, _) => j = k) (!kept) of
       SOME (_, th) => th | NONE => let val th = step_law_of target cr target_rules k in kept := (k, th) :: !kept; th end
 
-  type setting = {env : pattern, sets : theorem list, laws : law list, differ : theorem list, programs : prog list, move : (term * term) -> theorem -> theorem -> theorem}
+  (* set: the values of patterns are sets *)
+  type setting = {env : pattern, sets : theorem list, set : pattern -> theorem, laws : law list, differ : theorem list, programs : prog list}
   (* the law for the program t with the input actual, and the values of its variables *)
   fun law_for_input laws (t, actual) =
     case List.mapPartial (fn law as {vars, f, env, ...} : law => if f = t then Option.map (fn found => (law, found)) (match vars env actual []) else NONE) laws of
@@ -175,31 +184,33 @@ struct
   fun no_unfold _ _ _ = raise Fail "Writers: no program to unfold"
   fun is_set_of ({sets, ...} : setting) prog = prog_set (sets @ digits_sets @ numbers) prog
 
-  (* one command: goal from its result. proof (s1, y1) [s1 is a set, y1 is a set, s1 is correct, the program gives s1, extends] new facts *)
-  fun one_command (setting as {env, sets, laws, differ, ...} : setting) command (state as {s, y, s_set, y_set, correct = correct_here, extra, ...} : state) proof =
+  (* one command: the theorem that it has a result, and the new facts *)
+  fun one_command (setting as {env, sets, set, laws, differ, ...} : setting) command (state as {s, y, s_set, y_set, correct = correct_here, extra, ...} : state) =
     let
       val prog = Translator.command_program env command
       val e = value env
+      fun result makes (s1, y1) ths =
+        let val all = (coded prog, e, s, y, List.map value makes)
+        in (makes, has_result all (s1, y1) (ListPair.mapEq (fn (p, th) => is p th) (parts_of_result all (s1, y1), ths))) end
     in case command of
          Step (k, ts) =>
            let
-             val {variables, different, premises, result} = List.nth (target_rules, k)
+             val {variables, different, premises, result = new, ...} = List.nth (target_rules, k)
              val found = rule_values k ts
              fun put a = Translator.put found a
              val th = values (step_law k) (List.map value ts @ [s, y])
              val differ_here = List.map (fn (a, b) => by differ (Not (Equal (value (put a), value (put b))))) different
-             val th = cut (List.map (set_of_value sets) ts @ [s_set, y_set] @ differ_here @ List.map (has state o put) premises @ [correct_here]) th
-             val (s1, y1) = (Cons (Ordered (Translator.digits_term k, value (Translator.tuple ts)), s), Cons (value (put result), y))
-             val [a, b, c, d, new] = ListPair.mapEq (fn (p, th) => is p th)
-               ([Set s1, Set y1, correct (s1, y1), extends (y, y1), occ (value (put result), y1)], split th 5)
+             val th = cut (List.map set ts @ [s_set, y_set] @ differ_here @ List.map (has state o put) premises @ [correct_here]) th
+             val (s1, y1) = (Cons (Ordered (Translator.digits_term k, value (Translator.tuple ts)), s), Cons (value (put new), y))
              val (_, run) = run_on setting (s, [s_set]) prog no_unfold
-             val run = is (gives (coded prog, Ordered (e, s), s1)) run
-           in proof (s1, y1) [a, b, c, run, d] [(put result, new)] end
+           in case split th 5 of
+                [a, b, c, d, there] => result [put new] (s1, y1) [a, b, c, run, d, there]
+              | _ => raise Fail "Writers" end
        | _ =>
            let
              val ({f, env = env', makes, extra = extra', law, ...}, found) = called laws command
              val th = values law (List.map (value o #2) found @ [s, y])
-             val th = cut (List.map (set_of_value sets o #2) found @ [s_set, y_set, correct_here] @ List.map (has state) (needs_of laws command)) th
+             val th = cut (List.map (set o #2) found @ [s_set, y_set, correct_here] @ List.map (has state) (needs_of laws command)) th
              (* what else the program needs: that some variables are different, or what is there already *)
              val th = List.foldl (fn (_, th) => case statement th of
                  Implies (p, _) => cut [case (List.find (fn h => statement h = p) extra, p) of (SOME h, _) => h | (_, Implies (Defined _, False)) => by differ p
@@ -207,56 +218,119 @@ struct
                | _ => raise Fail "Writers") th (extra' y)
              val makes = List.map (put_known found) makes
              val all = (f, value (put_known found env'), s, y, List.map value makes)
-           in open_result all (is (result_formula all) th) (fn (s1, y1) => fn a :: b :: c :: run' :: d :: new =>
+             val new = has_result (coded prog, e, s, y, List.map value makes)
+           in (makes, open_result all (is (result_formula all) th) (fn (s1, y1) => fn a :: b :: c :: run' :: rest =>
                 let val (_, run) = run_on setting (s, [s_set, a]) prog (fn _ => fn _ => fn _ => (Set_tree s1, run'))
-                in proof (s1, y1) [a, b, c, is (gives (coded prog, Ordered (e, s), s1)) run, d] (ListPair.zipEq (makes, new)) end
-              | _ => raise Fail "Writers") end end
+                in new (s1, y1) (a :: b :: c :: is (gives (coded prog, Ordered (e, s), s1)) run :: rest) end
+              | _ => raise Fail "Writers")) end end
 
-  fun execute (setting as {env, sets, laws, move, ...} : setting) commands (state as {s, y, s_set, y_set, correct = correct_here, have, extra} : state) makes =
+  (* a program for its name x in th. proofs: for each assumption of th with this name, the assumption and its proof for the program *)
+  fun put_program (x, program) proofs th =
     let
-      val e = value env
-      val prog = Translator.writer env commands
-      val all = (coded prog, e, s, y, List.map value makes)
-    in case commands of
-         [] =>
-           let val (_, run) = run_on setting (s, [s_set]) prog no_unfold
-           in has_result all (s, y) ([s_set, y_set, correct_here, is (gives (coded prog, Ordered (e, s), s)) run, values extends_itself [y]] @ List.map (has state) makes) end
-       | command :: rest =>
-           one_command setting command state (fn (s1, y1) => fn [a, b, c, run, ext] => (fn new =>
-             let
-               val later = List.concat (List.map (needs_of laws) rest) @ makes
-               val old = List.filter (fn (p, _) => List.exists (fn q => p = q) later andalso not (List.exists (fn (q, _) => p = q) new)) have
-               val old = List.map (fn (p, th) => (p, moved ext (value p) (set_of_value sets p) th)) old
-               val state1 : state = {s = s1, y = y1, s_set = a, y_set = b, correct = c, have = new @ old, extra = List.map (move (y, y1) ext) extra}
-             in case rest of
-                  [] => has_result all (s1, y1) ([a, b, c, run, ext] @ List.map (has state1) makes)
-                | _ =>
-                    let
-                      val first = Translator.command_program env command
-                      val other = Translator.writer env rest
-                      val all1 = (coded other, e, s1, y1, List.map value makes)
-                    in open_result all1 (execute setting rest state1 makes) (fn (s2, y2) => fn a' :: b' :: c' :: run' :: ext' :: facts =>
-                         let
-                           val run2 = cut [is_set_of setting first, is_set_of setting other, set_of_value sets env, s_set, a, a', run, run']
-                             (values then_law [coded first, coded other, e, s, s1, s2])
-                           val ext2 = cut [ext, ext'] (values extends_twice [y, y1, y2])
-                         in has_result all (s2, y2) (a' :: b' :: c' :: is (gives (coded prog, Ordered (e, s), s2)) run2 :: ext2 :: facts) end
-                       | _ => raise Fail "Writers") end
-             end) | _ => raise Fail "Writers") end
+      val hyps = List.filter (free x) (assumptions th)
+      fun proof_of h = case List.find (fn (p, _) => p = h) proofs of SOME (_, th) => th | NONE => raise Fail ("put_program: an assumption about " ^ x ^ " has no proof")
+      val th = generalisation x (given hyps th)
+    in cut (List.map proof_of hyps) (values th [program]) end
 
-  (* the law of a list of commands. names: the variables for programs in env and in the commands. It assumes that they are sets *)
+  (* The law of a list of commands. names: the variables for programs in env and in the commands. It assumes that they are sets.
+     move (y, y1) ext h: what else is known about y, for a longer list y1.
+     [WHY] The programs of the commands are large terms. So each command has its law, and these are put together with the variables tr.f.i for
+     the program of the command i, tr.r.i for the program of all commands from i on, and tr.env for env. The programs are put in at the end *)
   fun law_of_commands (names, laws, differ, move) commands (spec as {vars, f, env, needs, extra, makes}) =
     let
       val hyps = law_hyps spec (sv, yv)
       val known = List.map assume hyps
-      val n = List.length vars
-      val [s_set, y_set, correct_here] = List.take (List.drop (known, n), 3)
-      val facts = List.drop (known, n + 3)
-      val setting = {env = env, sets = List.take (known, n) @ List.map (assume o Set o v) names, laws = laws, differ = differ,
-                     programs = List.map (Any o v) names, move = move}
-      val state = {s = sv, y = yv, s_set = s_set, y_set = y_set, correct = correct_here, have = ListPair.zip (needs, facts), extra = List.drop (facts, List.length needs)}
-      val th = execute setting commands state makes
-    in with_law spec (is (law_formula spec) (close (vars @ ["tr.s", "tr.y"]) (given hyps th))) end
+      val count = List.length vars
+      val sets = List.take (known, count) @ List.map (assume o Set o v) names
+      val found = ref ([] : (pattern * theorem) list)      (* a pattern is used in many steps, so its theorem is kept *)
+      fun set p =
+        case p of
+          X _ => set_of_value sets p | K _ => set_of_value sets p
+        | _ => (case List.find (fn (q, _) => p = q) (!found) of
+            SOME (_, th) => th
+          | NONE =>
+              let val th = case p of
+                      D (a, b) => by [pair_set (value a, value b), set a, set b] (Set (value p))
+                    | C (n, a) => by [pair_set (number n, value a), number_set n, set a] (Set (value p))
+                    | _ => raise Fail "Writers"
+              in found := (p, th) :: !found; th end)
+      val setting = {env = env, sets = sets, set = set, laws = laws, differ = differ, programs = List.map (Any o v) names}
+      val start : state = {s = sv, y = yv, s_set = List.nth (known, count), y_set = List.nth (known, count + 1), correct = List.nth (known, count + 2),
+        have = ListPair.zip (needs, List.drop (known, count + 3)), extra = List.drop (known, count + 3 + List.length needs)}
+      val e = value env
+      val n = List.length commands
+    in
+      if n = 0 then
+        let
+          val prog = Translator.writer env commands
+          val (_, run) = run_on setting (sv, [#s_set start]) prog no_unfold
+          val th = has_result (coded prog, e, sv, yv, List.map value makes) (sv, yv)
+            ([#s_set start, #y_set start, #correct start, is (gives (coded prog, Ordered (e, sv), sv)) run, values extends_itself [yv]] @ List.map (has start) makes)
+        in with_law spec (is (law_formula spec) (close (vars @ ["tr.s", "tr.y"]) (given hyps th))) end
+      else
+        let
+          fun f_name i = "tr.f." ^ Int.toString i
+          fun r_name i = if i = n then f_name n else "tr.r." ^ Int.toString i
+          val (fs, rs, here) = (v o f_name, v o r_name, v "tr.env")
+          val all_needs = List.map (distinct_patterns o needs_of laws) commands
+          (* for all s and y: what the command needs, and then its result. f, e: its program, or the variables *)
+          fun command_hyps ps = [Set sv, Set yv, correct (sv, yv)] @ List.map (fn p => occ (value p, yv)) ps @ extra yv
+          fun command_formula (f, e) (ps, new) = every ["tr.s", "tr.y"] (chain (command_hyps ps) (result_formula (f, e, sv, yv, List.map value new)))
+          val command_laws = ListPair.mapEq (fn (command, ps) =>
+            let
+              val hyps = command_hyps ps
+              val known = List.map assume hyps
+              val state = {s = sv, y = yv, s_set = hd known, y_set = List.nth (known, 1), correct = List.nth (known, 2),
+                have = ListPair.zip (ps, List.drop (known, 3)), extra = List.drop (known, 3 + List.length ps)}
+              val (new, th) = one_command setting command state
+              val prog = Translator.command_program env command
+            in {prog = prog, needs = ps, new = new, law = is (command_formula (coded prog, e) (ps, new)) (close ["tr.s", "tr.y"] (given hyps th))} end) (commands, all_needs)
+          fun later i = List.concat (List.drop (all_needs, i)) @ makes    (* the facts that are used after the command i *)
+          (* runs: for the commands so far, the last first, the steps before and after with the theorems. ext: what occurs in yv occurs in y *)
+          fun go i (state as {s, y, s_set, y_set, correct, have, extra} : state) ext runs =
+            if i > n then
+              let
+                val ((_, _, last_run) :: earlier) = runs
+                fun back (_, [], run) = run
+                  | back (i, ((s0, s0_set), (s1, s1_set), run) :: rest, later) =
+                      back (i - 1, rest, cut [s0_set, s1_set, s_set, run, later] (values (assume (then_formula (rs i, fs i, rs (i + 1), here))) [s0, s1, s]))
+                val run = back (n - 1, earlier, last_run)
+              in has_result (rs 1, here, sv, yv, List.map value makes) (s, y) ([s_set, y_set, correct, run, ext] @ List.map (has state) makes) end
+            else
+              let
+                val {needs, new, ...} = List.nth (command_laws, i - 1)
+                val th = values (assume (command_formula (fs i, here) (needs, new))) [s, y]
+                val th = cut ([s_set, y_set, correct] @ List.map (has state) needs @ extra) th
+                val all = (fs i, here, s, y, List.map value new)
+              in open_result all (is (result_formula all) th) (fn (s1, y1) => fn a :: b :: c :: run :: ext1 :: facts =>
+                   let
+                     val facts = ListPair.zipEq (new, facts)
+                     val later = later i
+                     val old = List.filter (fn (p, _) => List.exists (fn q => p = q) later andalso not (List.exists (fn (q, _) => p = q) facts)) have
+                     val old = List.map (fn (p, th) => (p, moved ext1 (value p) (set p) th)) old
+                     val state1 = {s = s1, y = y1, s_set = a, y_set = b, correct = c, have = facts @ old, extra = List.map (move (y, y1) ext1) extra}
+                     val ext = if i = 1 then ext1 else cut [ext, ext1] (values extends_twice [yv, y, y1])
+                   in go (i + 1) state1 ext (((s, s_set), (s1, a), run) :: runs) end
+                 | _ => raise Fail "Writers") end
+          val th = go 1 start (#y_set start) []
+          (* the programs for tr.r.i, then env, and the programs of the commands *)
+          val env_set = assume (Set here)
+          fun set_of_name x = (Set (v x), assume (Set (v x)))
+          val th = List.foldl (fn (i, th) =>
+              let
+                val prog = then_program (fs i, rs (i + 1))
+                val sets = [assume (Set (fs i)), assume (Set (rs (i + 1)))]
+                val law = cut (sets @ [env_set]) (values then_law [fs i, rs (i + 1), here])
+              in put_program (r_name i, coded prog) [(Set (rs i), prog_set (sets @ numbers) prog), (then_formula (rs i, fs i, rs (i + 1), here), law)] th end)
+            th (List.tabulate (n - 1, fn i => i + 1))
+          val th = put_program ("tr.env", e) (([(Set here, set env)]) @ List.tabulate (n, fn i =>
+              let val {needs, new, ...} = List.nth (command_laws, i) in (command_formula (fs (i + 1), here) (needs, new), assume (command_formula (fs (i + 1), e) (needs, new))) end)) th
+          val th = List.foldl (fn (i, th) =>
+              let val {prog, needs, new, law} = List.nth (command_laws, i - 1)
+              in put_program (f_name i, coded prog) [(Set (fs i), is_set_of setting prog), (command_formula (fs i, e) (needs, new), law)] th end)
+            th (List.tabulate (n, fn i => i + 1))
+        in with_law spec (is (law_formula spec) (close (vars @ ["tr.s", "tr.y"]) (given hyps th))) end
+    end
   fun assumed_law spec = with_law spec (assume (law_formula spec))
   fun no_move _ _ _ = raise Fail "Writers: nothing to move"
 end;
