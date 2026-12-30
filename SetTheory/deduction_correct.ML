@@ -356,4 +356,53 @@ struct
                val before_it = use_law_at about_occurs xl [("p", with_d xp)] (sets, [chain, in_l]) (law_named about_occurs laws_l)
              in discharge (Not e) (fill (assume (Not e) :: known @ before_it :: sets) (1 + law_size later_law) (values later_whole (List.map v vars @ [sv, yv]))) end
          in by [one, two] goal end) end
+
+  (* ==== computed values ==== *)
+  fun gives_value (l, p) z = gives (imp, value (D (K imp, D (l, p))), z)
+  (* has: has_values l. The value of the pattern p for the list l exists: proof z [z is a set, z is (l => p), the program gives z] only,
+     where only says: each w that is (l => p) is z *)
+  fun with_value name sets (l, p) has proof =
+    take name (cut [set_of_value sets p] (values has [value p])) (fn h =>
+      case split h 4 of
+        [a, b, c, only] => proof (v name) [is (Set (v name)) a, is (is_chain (value l, value p, v name)) b, is (gives_value (l, p) (v name)) c] only
+      | _ => raise Fail "with_value")
+  (* z is a set, and it is (l => p). So the program gives it *)
+  fun program_gives sets (l, p) z has (z_set, is_z) =
+    with_value "tr.v'" sets (l, p) has (fn _ => fn ths => fn only => Q.replace [turn (cut [z_set, is_z] (values only [z]))] (List.nth (ths, 2)) (gives_value (l, p) z))
+
+  (* ==== the last program, for the list with d in front ==== *)
+  val cons_inside =
+    let
+      val {name, more, needs, makes, ...} = about_inside
+      val vars = ["d", "l", "m", "p", "z", "z3", "z1", "z2"]
+      val {for_cons = branch, ...} = D.case_names name
+      val before_found = [("p", with_d xp), ("z3", x1)]
+      (* the values: z1 is (m => (d -> p)), z2 is (m => d), z3 is (m => p) *)
+      val computed = [("z1", with_d xp), ("z2", xd), ("z3", xp)]
+      val calls_m = [(about_occurs, K (v D.occurs_name), xm, [("a", xd), ("p", xd), ("z", x2)]),
+        (about_compose, K (v D.compose_all_name), xm, [("a", with_d xp), ("b", xd), ("c", xp)]),
+        (about_form, K (v D.form_name), xm, [("p", xd), ("z", x2)]), (about_form, K (v D.form_name), xm, [("z", x3)])]
+      val law = commands_law (coded (D.cons_case D.inside), vars, D (X name, D (longer_list, more)), needs @ [Tr.is_formula xd], [(Formulas_of, xl), (Formulas_of, xm)],
+        List.map (fn (z, p) => gives_value (xm, p) (v z)) computed, makes) ((about_inside, X name, xl, before_found) :: calls_m) (#for_cons D.inside)
+      val whole = whole_case (cases_for about_inside) branch law (#law law) []
+    in prove_law about_inside longer_list outer_sets (fn (sets, hyps) => fn inner =>
+         let
+           val [chain, chain_m, all_inside, laws_m] = hyps
+           val (values_m, laws_m') = parts_of_laws xm laws_m
+           val chain = hd (shorter_chains sets [("z", (longer_list, xp))] [chain])
+           val inside_parts = cut (outer_sets @ [all_inside]) (values split_itself [vd, vl, vm])
+           val (d_in_m, l_in_m) = (and_left inside_parts, and_right inside_parts)
+           val given_3 = program_gives sets (xm, xp) (v "z3") values_m (by sets (Set (v "z3")), chain_m)
+         in with_value "z1" sets (xm, with_d xp) values_m (fn _ => fn [set_1, chain_1, given_1] => fn _ => with_value "z2" sets (xm, xd) values_m (fn _ => fn [set_2, chain_2, given_2] => fn _ =>
+              let
+                val sets = set_1 :: set_2 :: sets
+                val known = [chain, chain_m, chain_1, chain_2, d_in_m, l_in_m, laws_m]
+                val before_it = use_law_at about_inside xl before_found (sets, known) inside_l
+                val from_m = List.map (fn (about, _, l, found) => use_law_at about l found (sets, known) (law_named about laws_m')) calls_m
+              in fill (split_families sets yv inner @ before_it :: from_m @ [given_1, given_2, given_3] @ sets) (law_size law) (values whole (List.map v vars @ [sv, yv])) end
+              | _ => raise Fail "cons_inside") | _ => raise Fail "cons_inside") end) end
+  val values_longer = cut (outer_sets @ [values_l]) (values values_cons [vd, vl])
+  (* d, l *)
+  val laws_cons = close ["d", "l"] (given [Set vd, Set vl, list_laws xl]
+    (is (list_laws longer_list) (and_intro (is (first_laws longer_list) (join (values_longer :: cons_four @ [cons_occurs]))) cons_inside)))
 end;
