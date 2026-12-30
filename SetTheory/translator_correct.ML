@@ -1,9 +1,9 @@
 (* theory_chain/SetTheory/translator_correct.ML: the result of the program in translator.ML is always correct, proved in Stage04.
-   Load after translation.ML. Untrusted: each step is made by S. *)
+   Load after step_translation.ML. Untrusted: each step is made by S. *)
 functor TranslatorCorrect (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
                            val definitions : Kernel.theorem list) =
 struct
-  structure Common = Translation (structure Before = Before structure S = S val definitions = definitions
+  structure Common = StepTranslation (structure Before = Before structure S = S val definitions = definitions
     val source_rules = StageRules.stage02_rules val target_rules = StageRules.stage01_rules val dropped = StageRules.replaced val main_rule = 49
     val program_names = [Translator.replace_name] val step_named = Translator.step_program Translator.digits_term (Terms.Variable Translator.replace_name)
     val translator = Translator.translator)

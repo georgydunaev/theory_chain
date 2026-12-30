@@ -1,5 +1,5 @@
-(* theory_chain/SetTheory/exchange_example.ML: the program of exchange_translator.ML on a small proof, run directly in ML. Load after
-   exchange_translator.ML, run_in_ml.ML and ../Stage01/kernel_test.ML (check). *)
+(* theory_chain/SetTheory/exchange_test.ML: the program of exchange_translator.ML on small proofs, run directly in ML, and the statements of
+   exchange_correct.ML. Load after translation_tests.ML, exchange_correct.ML, complete.ML and ../Stage01/kernel_test.ML (check, finish). *)
 structure ExchangeExample =
 struct
   open Terms Names CodeNames ProgramNames CheckerNames StageRules RunInML
@@ -43,12 +43,30 @@ struct
     in check ("exchange: " ^ name ^ ": correct in Stage03, but not in Stage02") (accepted stage03_rules fact old andalso not (accepted stage02_rules fact old));
        check ("exchange: " ^ name ^ ": the translation is a correct proof of the same in Stage02") (accepted stage02_rules fact new);
        check ("exchange: " ^ name ^ ": all facts but those about exchanged variables are in the translation")
-         (List.all (fn t => (case t of Pair_tree (Number 11, _) => true | _ => List.exists (fn u => t = u) (proves stage02_rules new))) (proves stage03_rules old));
-       List.length (list_of new) end
+         (List.all (fn t => (case t of Pair_tree (Number 11, _) => true | _ => List.exists (fn u => t = u) (proves stage02_rules new))) (proves stage03_rules old)) end
 end;
-val lengths =
+val _ =
   let open ExchangeExample
       fun p n m = Pair_tree (Number n, Number m)
       val [a, b, c, d] = List.map Number [0, 1, 2, 3]
-  in [test "four variables" (a, b, c, d), test "the program must look for other variables" (p 0 0, p 0 1, p 0 2, p 2 0),
-      test "one of them twice" (p 1 0, p 1 0, p 1 1, p 1 2), test "the bound variable once more" (p 2 1, p 2 0, p 0 0, p 0 0)] end;
+  in
+    test "four variables" (a, b, c, d);
+    (* these are the candidates of the program for a new variable, so it must take others *)
+    test "the first new variables are used already" (p 0 0, p 0 1, p 0 2, p 2 0);
+    test "two equal variables" (p 1 0, p 1 0, p 1 1, p 1 2);
+    test "the bound variable once more" (p 2 1, p 2 0, p 0 0, p 0 0)
+  end;
+structure EC = ExchangeCorrect (structure Before = Stage03 structure S = Stage04 val definitions = []);
+structure EA = CompleteChecker (structure Before = Stage03 structure S = Stage04 val definitions = []);
+val _ =
+  let
+    open Stage04 StageRules
+    val translator = ExchangeTranslator.translator
+    fun test name th p = check ("exchange: " ^ name) (List.null (assumptions th) andalso statement th = p)
+  in
+    test "for each correct proof in Stage03 it gives a correct proof in Stage02 of all that is not about exchanged variables" EC.translator_correct
+      (TranslationStatements.correct (stage03_rules, stage02_rules, translator, 11));
+    test "the checker for Stage02 accepts the translation, and it proves the same theorems" (EC.theorems_kept (EA.accepted_law stage02_rules))
+      (TranslationStatements.accepted (stage03_rules, stage02_rules, translator));
+    finish ()
+  end;

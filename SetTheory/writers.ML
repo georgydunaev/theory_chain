@@ -122,8 +122,8 @@ struct
   type state = {s : term, y : term, s_set : theorem, y_set : theorem, correct : theorem, have : (pattern * theorem) list, extra : theorem list}
   fun has ({have, ...} : state) p =
     case List.find (fn (q, _) => p = q) have of SOME (_, th) => th | NONE => raise Fail "Writers: a fact is not there"
-  (* digits_sets: the digits of the numbers of the rules are sets *)
-  val digits_sets = List.tabulate (List.length R.stage02_rules, fn k =>
+  (* digits_sets: the digits of the numbers of the rules, up to those of Stage03, are sets *)
+  val digits_sets = List.tabulate (List.length R.stage03_rules, fn k =>
     let fun set t = case t of Number n => number_set n | Nothing => no_parts_set
               | Pair_tree (a, b) => by [pair_set (tree_term a, tree_term b), set a, set b] (Set (tree_term t)) | _ => raise Fail "digits"
         val t = digits_tree (digits Translator.width k)

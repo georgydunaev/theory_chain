@@ -1,10 +1,10 @@
 (* theory_chain/SetTheory/exchange_correct.ML: the result of the program in exchange_translator.ML is always correct, proved in Stage04.
-   Load after translation.ML and exchange_translator.ML. Untrusted: each step is made by S. *)
+   Load after step_translation.ML and exchange_translator.ML. Untrusted: each step is made by S. *)
 functor ExchangeCorrect (structure Before : STAGE03 structure S : STAGE04 where type stage03 = Before.theorem
                          val definitions : Kernel.theorem list) =
 struct
   structure E = ExchangeTranslator
-  structure Common = Translation (structure Before = Before structure S = S val definitions = definitions
+  structure Common = StepTranslation (structure Before = Before structure S = S val definitions = definitions
     val source_rules = StageRules.stage03_rules val target_rules = StageRules.stage02_rules
     val dropped = StageRules.exchanged val main_rule = E.leibniz_rule
     val program_names = List.filter (fn x => not (List.exists (fn (y, _) => x = y) Translator.names)) (List.map #1 E.names)

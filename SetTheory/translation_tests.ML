@@ -1,5 +1,6 @@
-(* theory_chain/SetTheory/run_in_ml.ML: runs programs, and checks lists of steps, in ML and without proofs. For the tests of the
-   translation programs. Load after stage_checkers.ML and translator.ML. *)
+(* theory_chain/SetTheory/translation_tests.ML: what the tests of the translation programs share: programs and lists of steps are run in
+   ML, without proofs, and the statements that must be proved about a program. Load after stage_checkers.ML, correct_proofs.ML and
+   translator.ML. *)
 structure RunInML =
 struct
   local open Terms Names CodeNames ProgramNames CheckerNames StageRules
@@ -40,5 +41,28 @@ struct
                  then here result :: facts else raise No_result end
           | one _ = raise No_result
       in List.foldr one [] (list_of steps) end
+  end
+end;
+
+(* what must be proved about a program that translates correct steps for the rules source into correct steps for the rules target. The facts
+   with the number dropped are not in the translation *)
+structure TranslationStatements =
+struct
+  local
+    open Terms Names CodeNames QuantifierNames ProgramNames ProofNames CheckerNames CorrectNames StageRules
+    fun every xs p = List.foldr Forall p xs fun chain ps q = List.foldr Implies q ps
+    fun conj ps = case List.rev ps of last :: rest => List.foldl And last rest | [] => Not False
+    val [s, l, x, s1, y1, t, d] = List.map Variable ["tr.steps", "tr.facts", "tr.x", "tr.s1", "tr.y1", "tr.t", "tr.d"]
+    fun occ (x, l) = In (Ordered (x, l), Listed)
+    val fact = Ordered (number 8, x)
+  in
+    fun correct (source, target, translator, dropped) =
+      every ["tr.steps", "tr.facts"] (chain [Set s, Set l, In (Ordered (s, l), CorrectSteps source)]
+        (Exists ("tr.s1", Exists ("tr.y1", conj [Set s1, Set y1, In (Ordered (s1, y1), CorrectSteps target), In (Triple (coded translator, s, s1), Results),
+          Forall ("tr.t", Implies (Set t, Implies (occ (t, l), Or (occ (t, y1), Exists ("tr.d", And (Set d, Equal (t, Ordered (number dropped, d))))))))]))))
+    fun accepted (source, target, translator) =
+      every ["tr.steps", "tr.facts", "tr.x"] (chain [Set s, Set l, Set x, In (Ordered (s, l), CorrectSteps source), occ (fact, l)]
+        (Exists ("tr.s1", Exists ("tr.y1", conj [Set s1, Set y1, In (Triple (coded translator, s, s1), Results),
+          In (Triple (coded (checker target), s1, y1), Results), occ (fact, y1)]))))
   end
 end;

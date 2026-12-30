@@ -1,5 +1,6 @@
 (* theory_chain/SetTheory/translator_test.ML: the program of translator.ML on a small proof, run directly in ML, and the statements
-   of translator_correct.ML. Load after translator_correct.ML, complete.ML and ../Stage01/kernel_test.ML (check, finish). *)
+   of translator_correct.ML. Load after translation_tests.ML, translator_correct.ML, complete.ML and
+   ../Stage01/kernel_test.ML (check, finish). *)
 structure Example =
 struct
   open Terms Names CodeNames ProgramNames CheckerNames StageRules RunInML
@@ -50,23 +51,12 @@ structure TT = TranslatorCorrect (structure Before = Stage03 structure S = Stage
 structure TA = CompleteChecker (structure Before = Stage03 structure S = Stage04 val definitions = []);
 val _ =
   let
-    open Terms Stage04 Names CodeNames QuantifierNames ProgramNames ProofNames CheckerNames CorrectNames StageRules
-    fun every xs p = List.foldr Forall p xs fun chain ps q = List.foldr Implies q ps
-    fun conj ps = case List.rev ps of last :: rest => List.foldl And last rest | [] => Not False
-    val [s, l, x, s1, y1, t, d] = List.map Variable ["tr.steps", "tr.facts", "tr.x", "tr.s1", "tr.y1", "tr.t", "tr.d"]
-    val translator = coded Translator.translator
-    fun occ (x, l) = In (Ordered (x, l), Listed)
+    open Stage04 StageRules
     fun test name th p = check ("translator: " ^ name) (List.null (assumptions th) andalso statement th = p)
-    val accepted = TA.accepted_law stage01_rules
-    val fact = Ordered (number 8, x)
   in
     test "for each correct proof in Stage02 it gives a correct proof in Stage01 of all that is not about replaced formulas" TT.translator_correct
-      (every ["tr.steps", "tr.facts"] (chain [Set s, Set l, In (Ordered (s, l), CorrectSteps stage02_rules)]
-        (Exists ("tr.s1", Exists ("tr.y1", conj [Set s1, Set y1, In (Ordered (s1, y1), CorrectSteps stage01_rules), In (Triple (translator, s, s1), Results),
-          Forall ("tr.t", Implies (Set t, Implies (occ (t, l), Or (occ (t, y1), Exists ("tr.d", And (Set d, Equal (t, Ordered (number 10, d))))))))])))));
-    test "the checker for Stage01 accepts the translation, and it proves the same theorems" (TT.theorems_kept accepted)
-      (every ["tr.steps", "tr.facts", "tr.x"] (chain [Set s, Set l, Set x, In (Ordered (s, l), CorrectSteps stage02_rules), occ (fact, l)]
-        (Exists ("tr.s1", Exists ("tr.y1", conj [Set s1, Set y1, In (Triple (translator, s, s1), Results),
-          In (Triple (coded (checker stage01_rules), s1, y1), Results), occ (fact, y1)])))));
+      (TranslationStatements.correct (stage02_rules, stage01_rules, Translator.translator, 10));
+    test "the checker for Stage01 accepts the translation, and it proves the same theorems" (TT.theorems_kept (TA.accepted_law stage01_rules))
+      (TranslationStatements.accepted (stage02_rules, stage01_rules, Translator.translator));
     finish ()
   end;
