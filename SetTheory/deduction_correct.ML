@@ -276,4 +276,84 @@ struct
           let val th = by (is (Implies (Set (v "a"), Not (occ (v "a", nil_v)))) nothing :: sets @ hyps) False
           in by [th] (result_formula (v D.occurs_name, value (#env (works_at about_occurs (by_value about_occurs) nil_pattern []))  , sv, yv, List.map value (#makes about_occurs))) end)] end
   val laws_nil = is (list_laws nil_pattern) (and_intro (is (first_laws nil_pattern) (join (values_nil :: nil_five))) (nil_law (about_inside, D.inside)))
+
+  (* ==== the laws for the list with one more formula d in front, from those for the list l ==== *)
+  val longer_list = cons (xd, xl)
+  fun with_d p = Tr.to (xd, p)
+  (* the parts of the laws for a list *)
+  fun parts_of_laws l th = let val th = is (first_laws l) th
+    in case split th 6 of has :: laws => (is (has_values (value l)) has, ListPair.mapEq (fn (about, th) => (#name about, is (law_at about l) th)) (first_five, laws)) | _ => raise Fail "parts_of_laws" end
+  fun law_named ({name, ...} : about) laws = #2 (valOf (List.find (fn (x, _) => x = name) laws))
+  val outer_sets = List.map (assume o Set) [vd, vl]
+  val laws_before = assume (list_laws xl)
+  val (values_l, laws_l) = parts_of_laws xl (and_left laws_before)
+  val inside_l = is (law_at about_inside xl) (and_right laws_before)
+  (* from the values for the longer list to those for l *)
+  fun shorter_chains sets list hyps =
+    List.map (fn ((z, (_, x)), h) => cut (List.map (set_of_value sets) [xd, xl, x, X z] @ [h]) (values cons_back [vd, vl, value x, v z])) (ListPair.zip (list, hyps))
+  (* the families for the longer list, for d and for l *)
+  fun split_families sets y ths =
+    List.concat (List.map (fn h =>
+      if statement h = family_in Formulas_of (value longer_list, y) then let val th = cut (outer_sets @ [h]) (values split_formula [vd, vl, y]) in [and_left th, and_right th] end
+      else if statement h = family_in Not_free_in (value longer_list, y) then
+        let val th = cut (by sets (Set (v "i")) :: outer_sets @ [h]) (values split_free [v "i", vd, vl, y]) in [and_left th, and_right th] end
+      else [h]) ths)
+  fun as_spec ({vars, f, env, needs, extra, makes, ...} : law) = {vars = vars, f = f, env = env, needs = needs, extra = extra, makes = makes}
+  fun law_size law = List.length (law_hyps (as_spec law) (sv, yv))
+  fun cons_law (about as {name, more, params, needs, makes, moving, values_of, ...} : about, r : recursion, formulas, needs_d) =
+    let
+      val list = values_of longer_list
+      val found = List.map (fn x => (x, with_d (X x))) formulas
+      val vars = ["d", "l"] @ params @ List.map #1 list
+      val {for_cons = branch, ...} = D.case_names name
+      val law = commands_law (coded (D.cons_case r), vars, D (X name, D (longer_list, more)), needs @ Tr.is_formula xd :: needs_d, moving xl, [], makes) [(about, X name, xl, found)] (#for_cons r)
+      val whole = whole_case (cases_for about) branch law (#law law) []
+    in prove_law about longer_list outer_sets (fn (sets, hyps) => fn inner =>
+         let val before_it = use_law_at about xl found (sets, shorter_chains sets list hyps) (law_named about laws_l)
+         in fill (split_families sets yv inner @ before_it :: sets) (law_size law) (values whole (List.map v vars @ [sv, yv])) end) end
+  val cons_four = List.map cons_law
+    [(about_form, D.form, ["p"], []), (about_lift, D.lift_all, ["p"], []), (about_compose, D.compose_all, ["a", "b", "c"], []),
+     (about_general, D.general_all, ["a", "b"], [Tr.fact R.not_free [xi, xd]])]
+
+  (* a occurs in the list: it is d, or it occurs in l *)
+  val cons_occurs =
+    let
+      val {name, more, needs, makes, ...} = about_occurs
+      val vars = ["d", "l", "a", "p", "z"]
+      val env = D (X name, D (longer_list, more))
+      val {here, later, ...} = D.case_names name
+      val e = Equal (vd, v "a")
+      (* a is d *)
+      val here_call = (about_lift, K (v D.lift_all_name), xl, [("p", Tr.to (xa, xp))])
+      val here_law = commands_law (coded D.here_case, vars, env, needs, formulas_of xl, [], makes) [here_call] D.occurs_here
+      val for_a = List.map (fn x => (x, if x = "d" then xa else X x)) vars
+      val {f, extra, ...} = here_law
+      val spec = {vars = ["l", "a", "p", "z"], f = f, env = Tr.put ((name, X name) :: for_a) env, needs = needs, extra = extra, makes = makes}
+      val hyps = law_hyps spec (sv, yv)
+      val same_law = with_law spec (close ["l", "a", "p", "z", "tr.s", "tr.y"] (given hyps
+        (fill (List.map assume hyps) (law_size here_law) (values (#law here_law) (List.map (value o #2) for_a @ [sv, yv])))))
+      val here_whole = whole_case (cases_for about_occurs) here same_law (#law same_law) []
+      (* a is not d *)
+      val later_call = (about_occurs, X name, xl, [("p", with_d xp)])
+      val later_law = commands_law (coded D.later_case, vars, env, needs @ [Tr.is_formula xd], formulas_of xl, [], makes) [later_call] D.occurs_later
+      val later_whole = whole_case (cases_for about_occurs) later later_law (#law later_law) [Not e]
+    in prove_law about_occurs longer_list outer_sets (fn (sets, hyps) => fn inner =>
+         let
+           val chain = hd (shorter_chains sets (#values_of about_occurs longer_list) hyps)
+           val there = List.last hyps
+           val goal = result_formula (v name, value env, sv, yv, List.map value makes)
+           val known = split_families sets yv inner
+           val either = cut [by sets (Set (v "a")), hd outer_sets, List.nth (outer_sets, 1), there] (values Lists_.in_cons [v "a", vd, vl])
+           val one =
+             let
+               val chain = Q.replace [assume e] chain (is_chain (vl, value (Tr.to (xa, xp)), vz))
+               val lift = use_law_at about_lift xl [("p", Tr.to (xa, xp))] (sets, [chain]) (law_named about_lift laws_l)
+               val th = fill (known @ lift :: sets) (law_size same_law) (values here_whole (List.map v (#vars same_law) @ [sv, yv]))
+             in discharge e (Q.replace [turn (assume e)] th goal) end
+           val two =
+             let
+               val in_l = by [either, assume (Not e), turned (v "a", vd)] (occ (v "a", vl))
+               val before_it = use_law_at about_occurs xl [("p", with_d xp)] (sets, [chain, in_l]) (law_named about_occurs laws_l)
+             in discharge (Not e) (fill (assume (Not e) :: known @ before_it :: sets) (1 + law_size later_law) (values later_whole (List.map v vars @ [sv, yv]))) end
+         in by [one, two] goal end) end
 end;
