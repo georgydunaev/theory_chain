@@ -15,6 +15,8 @@ struct
     datatype command = Step of int * pattern list          (* one step: the number of the rule, the values of its variables *)
       | Call of prog * pattern                             (* the program, for the input (pattern, the steps so far) *)
       | Through of string * pattern                        (* the same, but the program is the value of this variable of env *)
+      | Compute of string * string * pattern               (* the value of the program with this name, f, for the input (f, pattern): it is
+           the value of a new variable of env, for the commands after this one *)
       | Again of string * pattern                          (* f, for the input ((f, pattern), the steps so far). env has the variable f *)
     (* the place of the variable x in env *)
     fun place_in env x =
@@ -42,9 +44,13 @@ struct
       | Call (f, pattern) => Seq (Both (filled env pattern, Snd), f)
       | Through (f, pattern) => Seq (Both (place_in env f, Both (filled env pattern, Snd)), Go)
       | Again (f, pattern) => let val self = place_in env f in Seq (Both (self, Both (Both (self, filled env pattern), Snd)), Go) end
+      | Compute _ => raise Fail "Translator: a value is only computed by writer"
     fun writer env commands =
       case commands of
-        [] => Snd | [c] => command_program env c
+        [] => Snd
+      | Compute (x, f, pattern) :: cs =>
+          Seq (Both (Both (Fst, Seq (filled env (D (K (Variable f), pattern)), Any (Variable f))), Snd), writer (D (env, X x)) cs)
+      | [c] => command_program env c
       | c :: cs => Seq (Both (Fst, command_program env c), writer env cs)
 
     (* ---- small proofs: the commands for them. known: the facts that are there before. The facts that something is a formula are
@@ -60,16 +66,18 @@ struct
       | K _ => pattern | D (a, b) => D (put values a, put values b) | C (n, a) => C (n, put values a)
     type script = {known : pattern list, commands : command list}       (* the commands: the last first *)
     fun has p ({known, ...} : script) = List.exists (fn q => p = q) known
-    fun rule k values (script : script) : script =
+    fun rule_of rules k values (script : script) : script =
       let
-        val {variables, premises, result, ...} = List.nth (StageRules.stage01_rules, k)
+        val {variables, premises, result, ...} = List.nth (rules, k) : rule
         val (premises, result) = (List.map (put values) premises, put values result)
         fun need (p, script) =
           if has p script then script
           else case p of C (0, q) => formula q script | _ => raise Fail ("Translator: a premise of the rule " ^ Int.toString k ^ " is not there")
         val {known, commands} = List.foldl need script premises
       in {known = result :: known, commands = Step (k, List.map (put values o X) variables) :: commands} end
+    (* the first rules of all stages are the same, so this is for all of them *)
     and formula p script =
+      let val rule = rule_of StageRules.stage01_rules in
       if has (is_formula p) script then script
       else case p of
           C (2, D (a, b)) => rule 2 [("p", a), ("q", b)] script
@@ -77,6 +85,8 @@ struct
         | C (3, D (i, j)) => rule 1 [("i", i), ("j", j)] script
         | C (0, _) => rule 0 [] script
         | _ => raise Fail "Translator: not known to be a formula"
+      end
+    val rule = rule_of StageRules.stage01_rules
     (* a program that writes steps: its name, the form of its input, the facts that must be there, and the new facts *)
     type part = {name : string, env : pattern, needs : pattern list, makes : pattern list, commands : command list}
     fun part name xs needs makes steps : part =
