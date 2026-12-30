@@ -311,10 +311,11 @@ struct
   (* l, a, b, x, y, r, pf.l: what is ready for a list is ready for a longer one *)
   (* the digits of the rule k are not those of the new rules *)
   val new_rules = List.tabulate (List.length source_rules - copied, fn i => copied + i)
-  fun other_digits k =
+  (* the digits of k are not those of j *)
+  fun digits_differ (k, j) =
     let
       fun set t = case t of Number n => number_set n | Nothing => no_parts_set
-        | Pair_tree (a, b) => by [pair_set (tree_term a, tree_term b), set a, set b] (Set (tree_term t)) | _ => raise Fail "other_digits"
+        | Pair_tree (a, b) => by [pair_set (tree_term a, tree_term b), set a, set b] (Set (tree_term t)) | _ => raise Fail "digits_differ"
       fun differ (i :: xs) (j :: ys) =
             let val (one, two) = (digits_tree xs, digits_tree ys)
                 val e = Equal (tree_term (digits_tree (i :: xs)), tree_term (digits_tree (j :: ys)))
@@ -322,9 +323,9 @@ struct
                   (And (Equal (number i, number j), Equal (tree_term one, tree_term two)))
             in discharge e (if i < j then by [less (i, j), both] False else if j < i then by [less (j, i), turn (and_left both)] False
                  else use (and_right both) (differ xs ys)) end
-        | differ _ _ = raise Fail "other_digits: the same"
-    in List.mapPartial (fn j => if j = k then NONE else SOME (is (Not (Equal (Tr.digits_term k, Tr.digits_term j)))
-         (differ (digits Tr.width k) (digits Tr.width j)))) new_rules end
+        | differ _ _ = raise Fail "digits_differ: the same"
+    in is (Not (Equal (Tr.digits_term k, Tr.digits_term j))) (differ (digits Tr.width k) (digits Tr.width j)) end
+  fun other_digits k = List.mapPartial (fn j => if j = k then NONE else SOME (digits_differ (k, j))) new_rules
   val works_in = is (every ["tr.s", "tr.y"] (chain [Set sv, Set yv, correct (sv, yv)] (all_work yv)))
     (close ["tr.s", "tr.y"] (given [Set sv, Set yv] formulas_law))
   val program_sets = List.map (assume o Set o v) loop_names

@@ -240,9 +240,14 @@ struct
   fun assumed_at about prog l found = assumed_law (works_at about prog l found)
   fun statement_at about l found = law_formula (works_at about (by_value about) l found)
   (* vars: those of the spec. commands with the given calls: (about, prog, l, found) *)
-  fun commands_law (name, vars, env, needs, moving, more, makes) calls commands : law =
+  fun commands_law all calls commands = law_with_formulas [] all calls commands
+  (* also with the program that proves that p is a formula, for each p in the list formulas *)
+  and law_with_formulas formulas (name, vars, env, needs, moving, more, makes) calls commands : law =
     let
-      val laws = List.map (fn (about, prog, l, found) => assumed_at about prog l found) calls
+      val formula_laws = List.map (fn p => let val {vars, f, env = _, needs, extra, makes} = works_spec p
+        in assumed_law {vars = vars, f = f, env = D (K self, D (X i0, p)), needs = needs, extra = extra, makes = makes} end) formulas
+      val more = List.map works formulas @ more
+      val laws = formula_laws @ List.map (fn (about, prog, l, found) => assumed_at about prog l found) calls
       val consts = distinct_formulas (List.map (fn (about, _, l, found) => statement_at about l found) calls @ more)
       val spec = {vars = vars, f = name, env = env, needs = needs, extra = fn y => List.map (fn (which, l) => family_in which (value l, y)) moving @ consts, makes = makes}
       fun move (y, y1) ext h = move_families moving (y, y1) ext h
@@ -405,4 +410,37 @@ struct
   (* d, l *)
   val laws_cons = close ["d", "l"] (given [Set vd, Set vl, list_laws xl]
     (is (list_laws longer_list) (and_intro (is (first_laws longer_list) (join (values_longer :: cons_four @ [cons_occurs]))) cons_inside)))
+
+  (* ==== the programs for one step ====
+     For each rule that has a program: the formulas whose program is used, the calls, the values that are computed, the families, the facts
+     that are needed beside those of the program, and the result: the sequent (l, p) and the name of the value (l => p) *)
+  type step_law = {law : law, number : int, formulas : pattern list, calls : (about * pattern * pattern * (string * pattern) list) list,
+    computed : (string * (pattern * pattern)) list, moving : (which * pattern) list, more : (pattern * pattern * string) list, result : pattern * pattern, value : string}
+  fun rule_of_step k = List.nth (R.stage01_rules, k) : rule
+  (* more: the sequents (l, p) of the premises, with the name of the value (l => p) *)
+  fun step_law_for (k, formulas, calls, computed, moving, more, value) : step_law =
+    let
+      val {commands, env, needs, name, ...} : part = #2 (valOf (List.find (fn (j, _) => j = k) D.new_steps))
+      val {variables, result, ...} = rule_of_step k
+      val sequent = case result of C (8, D (l, p)) => (l, p) | _ => raise Fail "step_law_for"
+      val zs = distinct (value :: List.map #1 computed @ List.map (fn (_, _, z) => z) more @ List.concat (List.map (fn (about, _, l, found) =>
+        List.map (fn (z, _) => case put_known found (X z) of X y => y | _ => raise Fail "step_law_for") (#values_of about l)) calls))
+      val law = law_with_formulas formulas (coded (D.part_program (#2 (valOf (List.find (fn (j, _) => j = k) D.new_steps)))), "ds" :: variables @ zs, env,
+        needs @ List.map (fn (_, _, z) => Stage00Rules.is_theorem (X z)) more, moving, List.map (fn (z, lp) => gives_value lp (v z)) computed, [Stage00Rules.is_theorem (X value)]) calls commands
+    in {law = law, number = k, formulas = formulas, calls = calls, computed = computed, moving = moving, more = more, result = sequent, value = value} end
+  fun lift_step (k, formulas) =
+    let val p = case #result (rule_of_step k) of C (8, D (_, p)) => p | _ => raise Fail "lift_step"
+    in step_law_for (k, formulas, [(about_lift, K (v D.lift_all_name), xl, [("p", p)])], [], formulas_of xl, [], "z") end
+  val e_all = Tr.all (xi, xp)
+  val step_laws =
+    [lift_step (30, []), lift_step (31, []), lift_step (32, []), lift_step (33, [xp, xq]), lift_step (34, [xp]),
+     step_law_for (35, [], [(about_occurs, K (v D.occurs_name), xl, [("a", xp)])], [], formulas_of xl, [], "z"),
+     step_law_for (36, [xp], [(about_compose, K (v D.compose_all_name), xl, [("a", Tr.to (xp, xq)), ("b", xp), ("c", xq)]),
+         (about_form, K (v D.form_name), xl, [("z", x2)]), (about_form, K (v D.form_name), xl, [("p", xq), ("z", x3)])],
+       [("z1", (xl, Tr.to (xp, xq))), ("z2", (xl, xp)), ("z3", (xl, xq))], formulas_of xl, [(xl, Tr.to (xp, xq), "z1"), (xl, xp, "z2")], "z3"),
+     step_law_for (37, [xp], [(about_general, K (v D.general_all_name), xl, [("a", xp), ("b", e_all)]), (about_form, K (v D.form_name), xl, [("p", e_all), ("z", x2)])],
+       [("z1", (xl, xp)), ("z2", (xl, e_all))], [(Formulas_of, xl), (Not_free_in, xl)], [(xl, xp, "z1")], "z2"),
+     step_law_for (38, [], [], [], [], [(cons (xp, xl), xq, "z")], "z"),
+     step_law_for (39, [xp], [(about_inside, K (v D.inside_name), xl, [])], [], [(Formulas_of, xl), (Formulas_of, xm)], [(xl, xp, "z")], "z3"),
+     lift_step (40, [xp])]
 end;
