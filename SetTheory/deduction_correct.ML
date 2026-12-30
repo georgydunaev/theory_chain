@@ -447,7 +447,11 @@ struct
   (* ==== what is known for each fact in the list L of what a correct proof in Stage01 proves ====
      prop n ps L: for the fact with the number n and the parts ps. It says that the program for formulas works, and that the laws for lists hold *)
   val any_list = "tr.l0"
-  fun laws_of l = substitute (value l, any_list, list_laws (X any_list))
+  (* the bound variables get names that no rule has, so any pattern of a rule can be put in *)
+  val rule_variables = distinct (List.concat (List.map #variables R.stage01_rules) @ ["d", "l", "m"])
+  val laws_template = Q.with_new_names (tuple (List.map v rule_variables)) (list_laws (X any_list))
+  fun laws_of l = substitute (value l, any_list, laws_template)
+  val laws_for_longer = is (every ["d", "l"] (chain [Set vd, Set vl, laws_of xl] (laws_of longer_list))) laws_cons
   fun good_list l L = [laws_of l, all_in as_formula (value l, L)]
   fun not_free_for i : family = {f = fn e => Ordered (number 1, Ordered (i, e)), vars = []}
   fun prop n ps L =
@@ -668,7 +672,7 @@ struct
       fun good_of l = List.map (find_fact known) (good_list l cl)
       fun longer_good (p, l) =
         let val [laws, formulas] = good_of l
-        in [is (laws_of (cons (p, l))) (cut [set p, set l, laws] (values laws_cons [value p, value l])),
+        in [is (laws_of (cons (p, l))) (cut [set p, set l, laws] (values laws_for_longer [value p, value l])),
             cut [set p, set l, is (occ (with_fact 0 (value p), cl)) (premise (Tr.is_formula p)), formulas] (values join_formula [value p, value l, cl])] end
       val nothing_good = [is (laws_of nil_pattern) laws_nil, none_in as_formula cl]
     in case (n, ps) of
