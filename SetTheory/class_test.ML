@@ -60,3 +60,67 @@ struct
   fun translated (Pair_tree (Number 20, Pair_tree (l, p))) = SOME (with_number (proved, [list (List.map formula (list_of l)), formula p]))
     | translated (fact as Pair_tree (Number n, _)) = if n < 12 then SOME fact else NONE | translated _ = NONE
 end;
+val _ =
+  let
+    open ClassExample
+    val everything = steps @ old_proof @ proofs
+    fun is_in t ts = List.exists (fn u => t = u) ts
+    val missing = ref 0
+    (* each step, one after the other: the translation of the steps up to it is correct *)
+    val old = steps_of everything
+    val new = run (Translator.start (coded T.translate_loop)) old
+    val facts = proves stage04_rules old
+    val proved_now = proves stage03_rules new handle No_result => []
+    val used = List.map #1 everything
+    (* the whole program, for a formula without class terms that is proved from no assumptions *)
+    fun whole name (steps, p) =
+      let
+        val steps = steps_of steps
+        val facts = proves stage04_rules steps
+        val new = run T.translator (Pair_tree (p, steps))
+        val proved_now = proves stage03_rules new handle No_result => []
+      in check ("class terms: " ^ name ^ ": proved in Stage04") (is_in (with_number (12, [p])) facts andalso is_in (with_number (20, [nothing, p])) facts);
+         check ("class terms: " ^ name ^ ": the program gives a correct proof of it in Stage03") (is_in (with_number (proved, [nothing, p])) proved_now) end
+    val more = to (q, to (b, q))                           (* its translation is another formula *)
+  in
+    check "class terms: the example uses each new rule" (List.all (fn k => List.exists (fn n => n = k) used) T.new_rules);
+    check "class terms: the translation of the example is a correct proof in Stage03" (not (List.null proved_now));
+    check "class terms: nothing is missing in the translation" (List.all (fn t => is_in t proved_now) (List.mapPartial translated facts));
+    check "class terms: the formula of the second proof is not its own translation" (formula more <> more);
+    whole "an old proof, after all other steps" (everything, easy);
+    whole "a formula with a member" (everything @ [(59, [("p", b), ("q", q)]), (59, [("p", q), ("q", to (b, q))]), (90, at nothing [("p", q), ("q", b)])], more)
+  end;
+(* the statements, written once more without the names of the proof *)
+structure ClassStatements =
+struct
+  local
+    open Terms Names CodeNames QuantifierNames ProgramNames ProofNames CheckerNames CorrectNames StageRules
+    fun every xs p = List.foldr Forall p xs fun chain ps q = List.foldr Implies q ps
+    fun conj ps = case List.rev ps of last :: rest => List.foldl And last rest | [] => Not False
+    val [s, facts, p, s1, y1] = List.map Variable ["steps", "facts", "p", "s1", "y1"]
+    fun occ (x, l) = In (Ordered (x, l), Listed)
+    val program = coded ClassTranslator.translator
+    val hyps = [Set s, Set facts, Set p, In (Ordered (s, facts), CorrectSteps stage04_rules), occ (Ordered (number 12, p), facts), occ (Ordered (number 20, Ordered (Nil, p)), facts)]
+    val there = occ (Ordered (number 8, Ordered (Nil, p)), y1)
+  in
+    (* if a correct proof in Stage04 proves p from no assumptions, and that p is a formula without class terms, then the program gives a correct
+       proof in Stage03 that proves p from no assumptions *)
+    val correct = every ["steps", "facts", "p"] (chain hyps
+      (Exists ("s1", Exists ("y1", conj [Set s1, Set y1, In (Ordered (s1, y1), CorrectSteps stage03_rules), In (Triple (program, Ordered (p, s), s1), Results), there]))))
+    (* and the checker for Stage03 accepts it *)
+    val accepted = every ["steps", "facts", "p"] (chain hyps
+      (Exists ("s1", Exists ("y1", conj [Set s1, Set y1, In (Triple (program, Ordered (p, s), s1), Results), In (Triple (coded (checker stage03_rules), s1, y1), Results), there]))))
+  end
+end;
+structure CC = ClassCorrect (structure Before = Stage03 structure S = Stage04 val definitions = []);
+structure CA = CompleteChecker (structure Before = Stage03 structure S = Stage04 val definitions = []);
+val _ =
+  let
+    open Stage04
+    (* the proof has other names for the bound variables *)
+    fun test name th p = check ("class terms: " ^ name) (List.null (assumptions th) andalso statement (CC.is p th) = p)
+  in
+    test "for each correct proof in Stage04 of a formula without class terms it gives a correct proof of it in Stage03" CC.translator_correct ClassStatements.correct;
+    test "the checker for Stage03 accepts the translation, and it proves the same formula" (CC.theorems_kept (CA.accepted_law StageRules.stage03_rules)) ClassStatements.accepted;
+    finish ()
+  end;

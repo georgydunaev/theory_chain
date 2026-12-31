@@ -1145,4 +1145,83 @@ struct
                val ths = ListPair.mapEq (fn (p, th) => is p th) (body (s2, y2), [s2_set, y2_set, right2, run2, new])
              in is goal (witness (s2, s1_name, Exists (y1_name, conj (body (v s1_name, v y1_name)))) (witness (y2, y1_name, conj (body (s2, v y1_name))) (join ths))) end) end)
     in close ["tr.steps", "tr.facts", p_name] (given hyps th) end
+
+  (* ==== the programs for their names ====
+     [WHY] The programs without names are large terms, and the laws of the parts are about many of them. So first each assumption about a name x is
+     proved from the equation (x = its program), where this program still has the names of others. Then only these equations are left. At the end
+     the programs are put in for the names, first for those that no other program uses *)
+  val whole_programs = [(loop_name, loop_named), (step_name, T.step_named)] @ List.map (fn k => (T.step_name k, T.new_rule_program k)) T.new_rules
+  val value_programs = [(T.list_name, T.list_program), (T.tr_name, T.translation_program)]
+  val part_programs = List.concat (List.map (fn ({layers, ...} : class_part) => List.map (fn p => (#name p, Tr.program_of p)) layers) T.class_parts)
+  val with_programs = whole_programs @ value_programs @ List.rev part_programs
+  fun program_is (x, prog) = Equal (v x, coded prog)
+  val all_sets = List.map set_of_name (lib_name :: List.map #1 with_programs @ basic_names) @ digits_sets @ digits4_sets @ List.map pattern_set [bottom, nil_pattern, n0, n1, n2, n3] @ numbers
+  (* what is known about the name x from its equation *)
+  fun from_equation (x, prog) goal th = Q.replace [turn (assume (program_is (x, prog)))] th goal
+  fun set_from (x, prog) = from_equation (x, prog) (Set (v x)) (prog_set all_sets prog)
+  fun does_from (x, prog) = from_equation (x, prog) (does (coded prog, v x)) (does_itself_too (coded prog))
+  val part_facts : (string * theorem list) list = List.concat (List.map (fn (part as {different, layers, ...} : class_part, laws) =>
+      let val q0_works = uses_q0 (#commands (hd layers))
+      in ListPair.mapEq (fn (layer : part, (name, law)) =>
+           let
+             val prog = (name, Tr.program_of layer)
+             val raw = class_law (v name) {part = layer, different = different, q0_works = q0_works} (new_names "")
+             val used = as_used q0_works raw
+             val moved = moved_law law (#others used)
+           in (name, [from_equation prog (named_formula raw) (#law law), from_equation prog (named_formula used) (#law moved)]) end) (layers, laws) end) laws_of_parts)
+  fun facts_about (x, prog) =
+    case List.find (fn (y, _) => x = y) part_facts of SOME (_, ths) => ths | NONE => [does_from (x, prog)]
+  (* the assumptions of th about these names from their equations *)
+  fun prove_assumptions facts th =
+    List.foldl (fn (h, th) => if List.exists (fn p => p = statement h) (assumptions th) then use h (discharge (statement h) th) else th) th facts
+  val with_equations_only =
+    let
+      val th = List.foldl (fn (p, th) => prove_assumptions (facts_about p) th) named_law with_programs
+      val th = prove_assumptions (List.map #2 finds_laws) th
+    in List.foldl (fn (p, th) => prove_assumptions [set_from p] th) th with_programs end
+  (* the library is a pair of pairs of programs, so it is a set *)
+  val library_set = Q.replace [turn (assume is_library)] (pattern_set T.library) (Set lib)
+  fun put_in (x, t) th =
+    let
+      val th = discharge (Equal (v x, t)) th
+      val hyps = List.filter (free x) (assumptions th)
+      val _ = if List.null hyps then () else raise Fail ("put_in: more is assumed about " ^ x)
+    in use (Q.reflexive t) (values (generalisation x th) [t]) end
+  val without_program_names =
+    let
+      val th = prove_assumptions [library_set] with_equations_only
+      val th = List.foldl (fn (p, th) => prove_assumptions [set_from p] th) th (value_programs @ part_programs)
+      val th = List.foldl (fn ((x, prog), th) => put_in (x, coded prog) th) th whole_programs
+      val th = put_in (lib_name, value T.library) th
+    in List.foldl (fn ((x, prog), th) => put_in (x, coded prog) th) th (value_programs @ List.rev part_programs) end
+  val translator_correct =
+    let
+      val (th, entries) = basic_entries without_program_names
+      val th = about_results (put_entries entries th)
+      val source_clauses = correct_clauses oc StageRules.stage04_rules
+      val th = List.foldl (fn (m, th) => with_class m th) th (List.map K_.P.M.meaning
+        [("tr.cr", Clauses.Least target_clauses, target_clauses), ("tr.c2", Clauses.Least source_clauses, source_clauses), ("pf.oc", Listed, listed_clauses),
+         ("ct.ex", Clauses.Least expression_clauses, expression_clauses)])
+    in is (conclusion (coded T.translator, Results, CorrectSteps StageRules.stage04_rules, CorrectSteps StageRules.stage03_rules, Listed)) th end
+
+  (* tr.steps, tr.facts, tr.formula: and the checker for Stage03 accepts these steps, and p is in its result. accepted: what
+     CompleteChecker.accepted_law says about the rules of Stage03 *)
+  fun accepted_translation (s1, y1) =
+    [Set s1, Set y1, In (Triple (coded T.translator, Ordered (value xp, all_s), s1), Results), In (Triple (coded (checker StageRules.stage03_rules), s1, y1), Results),
+      In (Ordered (value proved_there, y1), Listed)]
+  val kept_hyps = [Set all_s, Set all_l, Set (value xp), In (Ordered (all_s, all_l), CorrectSteps StageRules.stage04_rules),
+    In (Ordered (value old_formula, all_l), Listed), In (Ordered (value from_nothing, all_l), Listed)]
+  fun theorems_kept accepted =
+    let
+      val th = cut (List.map assume kept_hyps) (values translator_correct [all_s, all_l, value xp])
+      val (s1, y1) = new_pair ()
+      val th = take s1 th (fn h => take y1 h (fn h =>
+        let
+          val [s1_set, y1_set, right, run, there] = split h 5
+          val (s1, y1) = (v s1, v y1)
+          val checked = cut [s1_set, y1_set, right] (values accepted [s1, y1])
+          val all = is (conj (accepted_translation (s1, y1))) (join [s1_set, y1_set, run, checked, there])
+        in witness (s1, s1_name, Exists (y1_name, conj (accepted_translation (v s1_name, v y1_name)))) (witness (y1, y1_name, conj (accepted_translation (s1, v y1_name))) all) end))
+    in is (every ["tr.steps", "tr.facts", p_name] (chain kept_hyps (Exists (s1_name, Exists (y1_name, conj (accepted_translation (v s1_name, v y1_name)))))))
+      (close ["tr.steps", "tr.facts", p_name] (given kept_hyps th)) end
 end;
