@@ -311,20 +311,23 @@ struct
   (* l, a, b, x, y, r, pf.l: what is ready for a list is ready for a longer one *)
   (* the digits of the rule k are not those of the new rules *)
   val new_rules = List.tabulate (List.length source_rules - copied, fn i => copied + i)
-  (* the digits of k are not those of j *)
-  fun digits_differ (k, j) =
+  (* the digits of k are not those of j. width: how many digits there are *)
+  fun digits_tree_set t =
+    case t of Number n => number_set n | Nothing => no_parts_set
+    | Pair_tree (a, b) => by [pair_set (tree_term a, tree_term b), digits_tree_set a, digits_tree_set b] (Set (tree_term t)) | _ => raise Fail "digits_tree_set"
+  fun digits_differ_for width (k, j) =
     let
-      fun set t = case t of Number n => number_set n | Nothing => no_parts_set
-        | Pair_tree (a, b) => by [pair_set (tree_term a, tree_term b), set a, set b] (Set (tree_term t)) | _ => raise Fail "digits_differ"
       fun differ (i :: xs) (j :: ys) =
             let val (one, two) = (digits_tree xs, digits_tree ys)
                 val e = Equal (tree_term (digits_tree (i :: xs)), tree_term (digits_tree (j :: ys)))
-                val both = by (assume e :: pair_parts (number i, tree_term one) (number j, tree_term two) :: List.map set [Number i, Number j, one, two])
+                val both = by (assume e :: pair_parts (number i, tree_term one) (number j, tree_term two) :: List.map digits_tree_set [Number i, Number j, one, two])
                   (And (Equal (number i, number j), Equal (tree_term one, tree_term two)))
             in discharge e (if i < j then by [less (i, j), both] False else if j < i then by [less (j, i), turn (and_left both)] False
                  else use (and_right both) (differ xs ys)) end
-        | differ _ _ = raise Fail "digits_differ: the same"
-    in is (Not (Equal (Tr.digits_term k, Tr.digits_term j))) (differ (digits Tr.width k) (digits Tr.width j)) end
+        | differ _ _ = raise Fail "digits_differ_for: the same"
+      fun code k = tree_term (digits_tree (digits width k))
+    in is (Not (Equal (code k, code j))) (differ (digits width k) (digits width j)) end
+  val digits_differ = digits_differ_for Tr.width
   fun other_digits k = List.mapPartial (fn j => if j = k then NONE else SOME (digits_differ (k, j))) new_rules
   val works_in = is (every ["tr.s", "tr.y"] (chain [Set sv, Set yv, correct (sv, yv)] (all_work yv)))
     (close ["tr.s", "tr.y"] (given [Set sv, Set yv] formulas_law))
