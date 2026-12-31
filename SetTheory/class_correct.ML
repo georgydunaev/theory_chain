@@ -581,4 +581,117 @@ struct
         in close ["ct.j", "ct.n"] (given jn th) end
       val goals = #goals expressions property
     in #induction expressions property (ListPair.mapEq (fn (goal, k) => prove goal (step k)) (goals, List.tabulate (6, fn k => k))) end
+
+  (* ==== what the facts of a proof in Stage04 say about the translations ====
+     For a fact with the number n and the parts ps, and the facts y of the translated proof: the parts are expressions or lists, and for all sets
+     that the programs give for the parts, the facts of T.facts_of are in y. The names of the variables in it begin with "w." *)
+  fun is_list l = Exists ("ct.z", conj [Set (v "ct.z"), gives (ls, value (list_input l), v "ct.z")])
+  fun replaced_in (a, b) p = if p = a then b else case p of D (c, d) => D (replaced_in (a, b) c, replaced_in (a, b) d) | C (n, c) => C (n, replaced_in (a, b) c) | _ => p
+  fun w_name x = "w." ^ x
+  val new_facts = [(12, ["p"]), (13, ["k", "p"]), (14, ["i", "k", "p"]), (15, ["t", "i", "k", "x", "y"]), (16, ["l"]), (17, ["p", "l"]), (18, ["i", "l"]), (19, ["l", "m"]), (20, ["l", "p"])]
+  fun parts_of_new n = #2 (valOf (List.find (fn (m, _) => m = n) new_facts))
+  (* kind: the condition for the part k. values: the names, each with its program and the input. runs: what else the program gives *)
+  type value_case = {kind : pattern option, values : (string * (term * pattern)) list, facts : pattern list, runs : (pattern * pattern) list}
+  fun value_case n kind : value_case =
+    let
+      val parts = parts_of_new n
+      fun part x = if x = "i" then letter "i" else if x = "k" then valOf kind else X x
+      val facts = T.facts_of (C (n, Tr.tuple (List.map part parts)))
+      val values = List.mapPartial (fn x => if List.exists (fn y => x = y) parts then NONE else Option.map (fn (f, a) => (x, (v f, D (X f, a)))) (T.value_of x))
+        (distinct (List.concat (List.map variables_in facts)))
+      val runs = if n <> 14 then [] else List.map (fn (m, x) => (translation_input (letter "i", m, X "p"), X x)) (if kind = SOME bottom then [(n1, "p0")] else [(n1, "p1"), (n2, "p2")])
+      val names = List.map (fn x => (x, X (w_name x))) (parts @ List.map #1 values)
+      fun there p = put_known names (replaced_in (letter "i", X "i") p)
+    in {kind = kind, values = List.map (fn (x, (f, a)) => (w_name x, (f, there a))) values, facts = List.map there facts, runs = List.map (fn (a, z) => (there a, there z)) runs} end
+  val value_cases = List.map (fn (n, _) => (n, List.map (value_case n) (if n >= 13 andalso n <= 15 then [SOME bottom, SOME nil_pattern] else [NONE]))) new_facts
+  fun found_parts n ps = ListPair.zipEq (List.map w_name (parts_of_new n), ps)
+  (* the cases for these parts *)
+  fun cases_for n ps : value_case list =
+    let val there = put_known (found_parts n ps)
+    in List.map (fn {kind, values, facts, runs} => {kind = kind, values = List.map (fn (x, (f, a)) => (x, (f, there a))) values, facts = List.map there facts,
+         runs = List.map (fn (a, z) => (there a, there z)) runs}) (#2 (valOf (List.find (fn (m, _) => m = n) value_cases))) end
+  fun part_of n ps x = #2 (valOf (List.find (fn (y, _) => y = w_name x) (found_parts n ps)))
+  fun kind_is k p = Equal (value k, value p)
+  fun case_hyps ({values, ...} : value_case) = List.map (Set o v o #1) values @ List.map (fn (x, (f, a)) => gives (f, value a, v x)) values
+  fun case_facts ({facts, runs, ...} : value_case) y = List.map (fn p => occ (value p, y)) facts @ List.map (fn (a, z) => gives (tr, value a, value z)) runs
+  fun case_formula k y (this as {kind, values, ...} : value_case) =
+    let val all = every (List.map #1 values) (chain (case_hyps this) (conj (case_facts this y)))
+    in case kind of NONE => all | SOME p => Implies (kind_is k p, all) end
+  fun static_parts n ps =
+    let val part = part_of n ps
+        fun ex x = is_expression (value (part x)) fun li x = is_list (part x)
+    in case n of
+         12 => [ex "p"] | 13 => [ex "p"] | 14 => [ex "p", Or (kind_is (part "k") bottom, kind_is (part "k") nil_pattern)] | 15 => [ex "t", ex "x", ex "y"]
+       | 16 => [li "l"] | 17 => [ex "p", li "l"] | 18 => [li "l"] | 19 => [li "l", li "m"] | _ => [li "l", ex "p"] end
+  fun kind_part n ps = if n >= 13 andalso n <= 15 then part_of n ps "k" else nil_pattern
+  fun prop_parts n ps y = static_parts n ps @ List.map (case_formula (kind_part n ps) y) (cases_for n ps)
+  fun prop n ps y = conj (prop_parts n ps y)
+  fun parts_of_pattern 1 a = [a] | parts_of_pattern i (D (a, b)) = a :: parts_of_pattern (i - 1) b | parts_of_pattern _ _ = raise Fail "parts_of_pattern"
+  fun parts_of_fact p = case p of C (n, a) => (n, parts_of_pattern (List.length (parts_of_new n)) a) | _ => raise Fail "parts_of_fact"
+
+  (* ---- (to (p, q)) is an expression only if q is one ---- *)
+  val to_parts =
+    let
+      val [p, q] = List.map X ["ct.p", "ct.q"]
+      val goal = is_expression (value q)
+      fun property x = every ["ct.p", "ct.q"] (chain [Set (value p), Set (value q), Equal (value x, value (to (p, q)))] goal)
+      val prop_x = ("ct.x", property (X "ct.x"))
+      fun step k known =
+        let
+          val hyps = [Set (value p), Set (value q), Equal (value (case k of 0 => bottom | 1 => letter "i" | 2 => to (X "p", X "q") | 3 => member_of (X "a", X "b")
+            | 4 => all (letter "i", X "p") | _ => class_of (letter "i", X "p")), value (to (p, q)))]
+          fun split_all h = case statement h of
+              Implies (Implies (_, Implies (_, False)), False) => split_all (and_left h) @ split_all (and_right h) | _ => [h]
+          val here = List.map assume hyps @ List.concat (List.map split_all known)
+          val e = List.nth (here, 2)
+          fun other (n, a) = by [not_equal (n, value a) (2, value (D (p, q))) [set_of_value here a, set_of_value here (D (p, q))], e] goal
+          val th = case k of
+              0 => other (0, K No_parts) | 1 => other (1, X "i") | 3 => other (3, D (X "a", X "b")) | 4 => other (4, D (letter "i", X "p")) | 5 => other (7, D (letter "i", X "p"))
+            | _ =>
+                let
+                  val (one, two) = (D (X "p", X "q"), D (p, q))
+                  val both = by (pair_parts (number 2, value one) (number 2, value two) :: number_set 2 :: e :: [set_of_value here one, set_of_value here two]) (Equal (value one, value two))
+                  val last = by (pair_parts (v "p", v "q") (value p, value q) :: both :: here) (Equal (v "q", value q))
+                in Q.replace [last] (by here (is_expression (v "q"))) goal end
+        in close ["ct.p", "ct.q"] (given hyps th) end
+      val goals = #goals expressions prop_x
+    in #induction expressions prop_x (ListPair.mapEq (fn (goal, k) => prove goal (step k)) (goals, List.tabulate (6, fn k => k))) end
+
+  (* ==== the program for a new rule ====
+     A law for each part T.rule_parts: if the premises say what prop says for the facts y of the steps s, then the program ct.stepK gives steps s1 for s,
+     which prove y1, and the result of the rule says what prop says for y1 *)
+  fun pattern_of t =
+    case t of
+      Pair_tree (Number n, a) => C (n, pattern_of a) | Pair_tree (a, b) => D (pattern_of a, pattern_of b) | Nothing => K No_parts
+    | Set_tree (Variable x) => X x | Set_tree t => K t | Number n => K (number n) | _ => raise Fail "pattern_of"
+  fun find_fact name known p = case List.find (fn h => statement h = p) known of SOME h => h | NONE => raise Fail ("a fact is not there: " ^ name)
+  val new_law_of = (fn (p : class_part) => class_law (v (#name (#part p))) {part = #part p, different = #different p, q0_works = uses_q0 (#commands (hd (#layers p)))} (new_names ""))
+  type rule_case = {name : string, number : int, found : (string * pattern) list, variables : string list, extra : formula list, premises : pattern list, result : pattern,
+    different : (pattern * pattern) list}
+  fun rule_case ({number, when, part} : T.rule_part) : rule_case =
+    let
+      val {variables, different, premises, result} : rule = List.nth (StageRules.stage04_rules, number)
+      val found = case when of SOME (X a, b) => [(a, b)] | NONE => if number = 75 then [("k", nil_pattern)] else [] | _ => raise Fail "rule_case"
+      val there = put_known found
+      val extra = if List.exists (fn k => k = number) [71, 74] andalso not (isSome when) then [differ_formula (X "j", X "i")] else []
+    in {name = #name (#part part), number = number, found = found, variables = List.filter (fn x => not (List.exists (fn (y, _) => x = y) found)) variables, extra = extra,
+        premises = List.map there premises, result = there result, different = List.map (fn (a, b) => (there a, there b)) different} end
+  fun premise_formula y p = case p of C (n, _) => if n < 12 then occ (value p, y) else let val (n, ps) = parts_of_fact p in prop n ps y end | _ => raise Fail "premise_formula"
+  fun values_env number found = put_known found (T.values_of_rule number)
+  fun step_input number found s = Ordered (Ordered (lib, value (values_env number found)), s)
+  val step_v4 = v o T.step_name
+  fun step_result (number, found, result) (s1, y1) =
+    let val (n, ps) = parts_of_fact result
+    in [Set s1, Set y1, correct (s1, y1), gives (step_v4 number, step_input number found sv, s1), extends (yv, y1), prop n ps y1] end
+  fun there_is_step all = Exists (s1_name, Exists (y1_name, conj (step_result all (v s1_name, v y1_name))))
+  fun has_step all (s1, y1) ths =
+    let val body = step_result all
+        val th = witness (y1, y1_name, conj (body (s1, v y1_name))) (join (ListPair.mapEq (fn (p, th) => is p th) (body (s1, y1), ths)))
+    in is (there_is_step all) (witness (s1, s1_name, Exists (y1_name, conj (body (v s1_name, v y1_name)))) th) end
+  fun rule_hyps ({variables, different, premises, extra, ...} : rule_case) =
+    List.map (Set o v) variables @ [Set sv, Set yv, correct (sv, yv)] @ List.map differ_formula different @ extra @ List.map (premise_formula yv) premises
+  fun rule_formula (this as {number, found, variables, result, ...} : rule_case) = every (variables @ ["tr.s", "tr.y"]) (chain (rule_hyps this) (there_is_step (number, found, result)))
+  fun does_rule number = does (coded (T.new_rule_program number), step_v4 number)
+  (* f (x) is y and z, so they are equal. known: that all are sets *)
+  fun same_result known (f, x) (y, one) (z, two) = cut [by known (Set f), set_of_value known x, set_of_value known y, by known (Set (v z)), one, two] (values one_result [f, value x, value y, v z])
 end;
