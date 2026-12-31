@@ -458,6 +458,10 @@ struct
     in {vars = vars @ List.map #1 equations, f = f, env = env, needs = needs, equations = equations, different = different,
         others = if q0_works then [works q0] else [], makes = makes, law = nothing_known} end
   fun as_used q0_works law = assumed_named (in_other_names (if q0_works then [works (other q0)] else []) law)
+  (* the laws of all parts, as the other parts use them. [WHY] Each is made once, so the same large formula is not in memory many times *)
+  val laws_as_used = List.map (fn {part, different, layers, ...} : class_part =>
+    let val q0_works = uses_q0 (#commands (hd layers))
+    in (#name part, as_used q0_works (class_law (v (#name part)) {part = part, different = different, q0_works = q0_works} (new_names ""))) end) T.class_parts
   fun class_laws ({layers, different, ...} : class_part) =
     let
       val q0_works = uses_q0 (#commands (hd layers))
@@ -466,9 +470,7 @@ struct
         let
           val names = new_names ""
           val law = spec (coded_part layer) layer names
-          fun used (f, _) = List.mapPartial (fn {part, different, layers, ...} : class_part => if #name part <> f then NONE else
-              let val q0_works = uses_q0 (#commands (hd layers))
-              in SOME (as_used q0_works (class_law (v f) {part = part, different = different, q0_works = q0_works} (new_names ""))) end) T.class_parts
+          fun used (f, _) = List.mapPartial (fn (x, law) => if x = f then SOME law else NONE) laws_as_used
           val laws = if n = 0 then (if q0_works then [itself_q0] else []) @ used_laws @ List.concat (List.map (fn c => case c of Tr.Through a => used a | _ => []) commands)
             else let val before_it = List.nth (layers, n - 1) in [as_used q0_works (spec (v (#name before_it)) before_it (new_names ""))] end
           val making : making = {env = env, names = names, makers = ref [], set = pattern_set}
@@ -1142,36 +1144,44 @@ struct
   val part_programs = List.concat (List.map (fn ({layers, ...} : class_part) => List.map (fn p => (#name p, Tr.program_of p)) layers) T.class_parts)
   val with_programs = whole_programs @ value_programs @ List.rev part_programs
   fun program_is (x, prog) = Equal (v x, coded prog)
-  val constant_sets = digits_sets @ digits4_sets @ List.map pattern_set [bottom, nil_pattern, n0, n1, n2, n3] @ numbers
+  val constant_sets = digits_sets @ List.map pattern_set [bottom, nil_pattern, n0, n1, n2, n3] @ numbers
   (* what is known about the name x from its equation: make (its program), so make x *)
   fun from_equation (x, prog) make th = with_equal make (coded prog, v x) (turn (assume (program_is (x, prog)))) th
   (* the names of programs in prog. [WHY] With only these sets each step is fast *)
   fun set_from (x, prog) =
     let val names = List.filter (fn y => free y (Set (coded prog))) (lib_name :: List.map #1 with_programs @ basic_names)
-    in from_equation (x, prog) Set (prog_set (List.map set_of_name names @ constant_sets) prog) end
+    in from_equation (x, prog) Set (prog_set (List.map set_of_name names @ (if x = step_name then digits4_sets else []) @ constant_sets) prog) end
   fun does_from (x, prog) = from_equation (x, prog) (fn f => does (coded prog, f)) (does_itself_too (coded prog))
-  val part_facts : (string * theorem list) list = List.concat (List.map (fn (part as {different, layers, ...} : class_part, laws) =>
-      let val q0_works = uses_q0 (#commands (hd layers))
-      in ListPair.mapEq (fn (layer : part, (name, law)) =>
-           let
-             val prog = (name, Tr.program_of layer)
-             val raw = class_law (v name) {part = layer, different = different, q0_works = q0_works} (new_names "")
-             val used = as_used q0_works raw
-             val moved = moved_law law (#others used)
-           in (name, [from_equation prog (fn f => named_formula (for_program f raw)) (#law law), from_equation prog (fn f => named_formula (for_program f used)) (#law moved)]) end) (layers, laws) end) laws_of_parts)
+  (* the laws of a part or a layer, for its name, in both forms in which they are used *)
+  fun part_facts x =
+    let
+      fun find [] = NONE
+        | find ((part as {different, layers, ...} : class_part, laws) :: rest) =
+            (case List.find (fn (_, (name, _)) => name = x) (ListPair.zipEq (layers, laws)) of
+               NONE => find rest
+             | SOME (layer : part, (name, law)) =>
+                 let
+                   val q0_works = uses_q0 (#commands (hd layers))
+                   val prog = (name, Tr.program_of layer)
+                   val raw = class_law (v name) {part = layer, different = different, q0_works = q0_works} (new_names "")
+                   val used = case List.find (fn (y, _) => x = y) laws_as_used of SOME (_, law) => law | NONE => as_used q0_works raw
+                 in SOME [(named_formula raw, fn () => from_equation prog (fn f => named_formula (for_program f raw)) (#law law)),
+                          (named_formula used, fn () => from_equation prog (fn f => named_formula (for_program f used)) (#law (moved_law law (#others used))))] end)
+    in find laws_of_parts end
   fun facts_about (x, prog) =
-    case List.find (fn (y, _) => x = y) part_facts of SOME (_, ths) => ths | NONE => [does_from (x, prog)]
-  (* the assumptions of th about these names from their equations *)
-  fun prove_assumptions facts th =
-    List.foldl (fn (h, th) => if List.exists (fn p => p = statement h) (assumptions th) then use h (discharge (statement h) th) else th) th facts
+    case part_facts x of SOME facts => facts | NONE => [(does (coded prog, v x), fn () => does_from (x, prog))]
+  (* the assumptions of th that are among these formulas, from their proofs. Each proof is made only if it is needed *)
+  fun prove_needed facts th =
+    List.foldl (fn ((p, proof), th) => if List.exists (fn q => p = q) (assumptions th) then use (proof ()) (discharge p th) else th) th facts
+  val prove_assumptions = prove_needed o List.map (fn th => (statement th, fn () => th))
   (* the library is a pair of pairs of programs, so it is a set *)
   val library_set = with_equal Set (value T.library, lib) (turn (assume is_library)) (pattern_set T.library)
   val with_equations_only =
     let
-      val th = List.foldl (fn (p, th) => prove_assumptions (facts_about p) th) named_law with_programs
+      val th = List.foldl (fn (p, th) => prove_needed (facts_about p) th) named_law with_programs
       val th = prove_assumptions (List.map #2 finds_laws) th
-      val th = prove_assumptions [library_set, pattern_set bottom] th      (* run_program assumes that a constant that it gives, here F, is a set *)
-    in List.foldl (fn (p, th) => prove_assumptions [set_from p] th) th with_programs end
+      fun sets programs th = List.foldl (fn (p, th) => prove_needed [(Set (v (#1 p)), fn () => set_from p)] th) th programs
+    in sets (value_programs @ List.rev part_programs) (prove_assumptions [library_set] (sets whole_programs th)) end      (* the users first *)
   (* the program for the name x, that has no other of these names any more, into th and into the equations of the programs that use it.
      [WHY] So the programs that others use come first, and the theorem itself changes only in the last steps *)
   fun put_in (x, th) =
@@ -1187,7 +1197,8 @@ struct
   val translator_correct =
     let
       val (th, entries) = basic_entries without_program_names
-      val th = about_results (put_entries entries th)
+      (* run_program assumes that a constant that it gives, here F, is a set *)
+      val th = about_results (prove_assumptions [pattern_set bottom] (put_entries entries th))
       val source_clauses = correct_clauses oc StageRules.stage04_rules
       val th = List.foldl (fn (m, th) => with_class m th) th (List.map K_.P.M.meaning
         [("tr.cr", Clauses.Least target_clauses, target_clauses), ("tr.c2", Clauses.Least source_clauses, source_clauses), ("pf.oc", Listed, listed_clauses),
