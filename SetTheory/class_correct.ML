@@ -694,4 +694,133 @@ struct
   fun does_rule number = does (coded (T.new_rule_program number), step_v4 number)
   (* f (x) is y and z, so they are equal. known: that all are sets *)
   fun same_result known (f, x) (y, one) (z, two) = cut [by known (Set f), set_of_value known x, set_of_value known y, by known (Set (v z)), one, two] (values one_result [f, value x, value y, v z])
+
+  (* ---- a law for each new rule, without the cases ---- *)
+  val stage04_rule = fn k => List.nth (StageRules.stage04_rules, k) : rule
+  fun whole_rule k : rule_case =
+    let val {variables, different, premises, result} = stage04_rule k
+    in {name = "", number = k, found = [], variables = variables, extra = [], premises = premises, result = result, different = different} end
+  fun whole_rule_law k =
+    let
+      val this as {variables, result, ...} = whole_rule k
+      val hyps = rule_hyps this
+      val known = List.map assume hyps
+      val goal = there_is_step (k, [], result)
+      val laws = List.mapPartial (fn (p as {number, ...} : T.rule_part, th) => if number = k then SOME (rule_case p, th) else NONE) new_rule_laws
+      (* equations: for the variables in found *)
+      fun by_law (this : rule_case, th) equations more =
+        let
+          fun there p = case List.find (fn h => statement h = p) (more @ known) of
+              SOME h => h
+            | NONE => (case List.mapPartial (fn h => SOME (Q.replace equations h p) handle Fail _ => NONE) (List.drop (known, List.length known - List.length (#premises this))) of
+                h :: _ => h | [] => raise Fail "whole_rule_law: a premise")
+          val th = cut (List.map there (rule_hyps this)) (values th (List.map v (#variables this) @ [sv, yv]))
+        in Q.replace (List.map turn equations) th goal end
+      val th = case laws of
+          [law] => by_law law [] []
+        | [same, other] =>
+            let val [(x, p)] = #found (#1 same)
+                val e = Equal (v x, value p)
+                val yes = discharge e (by_law same [assume e] [])
+                val no_law = case #found (#1 other) of
+                    [] => let val e' = Not e in discharge e' (by_law other [] [assume e']) end
+                  | [(x, p)] => let val e' = Equal (v x, value p) in discharge e' (by_law other [assume e'] []) end
+                  | _ => raise Fail "whole_rule_law"
+                val either = if List.null (#found (#1 other)) then [] else
+                  List.concat (List.mapPartial (fn (p, h) => case p of C (14, a) => let val (n, ps) = parts_of_fact p in SOME (List.take (split h (List.length (prop_parts n ps yv)), 2)) end | _ => NONE)
+                    (ListPair.zip (#premises this, List.drop (known, List.length known - List.length (#premises this)))))
+            in by (yes :: no_law :: either) goal end
+        | _ => raise Fail "whole_rule_law"
+    in is (rule_formula this) (close (variables @ ["tr.s", "tr.y"]) (given hyps th)) end
+  val whole_rule_laws = List.map (fn k => (k, whole_rule_law k)) T.new_rules
+
+  (* ---- what is known about all facts L of a proof in Stage04, when its translation proves y. An old fact, with a number below 12, is in y too ---- *)
+  val fact_numbers = List.tabulate (21, fn n => n)
+  fun part_names n = List.map (fn x => "v." ^ x) (if n < 12 then ["x"] else parts_of_new n)
+  fun said n ps y = if n < 12 then occ (value (C (n, hd ps)), y) else prop n ps y
+  fun fact_with n ps = value (C (n, Tr.tuple ps))
+  fun all_good n (L, y) =
+    let val xs = part_names n in every xs (chain (List.map (Set o v) xs @ [occ (fact_with n (List.map X xs), L)]) (said n (List.map X xs) y)) end
+  val y2_name = "tr.y'"
+  val y2v = v y2_name
+  (* parts, y, tr.y': if y gets longer, the same is said *)
+  val values_of_theorem = values
+  fun grow_law n =
+    let
+      val xs = part_names n
+      val ps = List.map X xs
+      val hyps = List.map (Set o v) xs @ [extends (yv, y2v), said n ps yv]
+      val known = List.map assume hyps
+      val sets = List.take (known, List.length xs)
+      val [ext, th] = List.drop (known, List.length xs)
+      fun move sets p th = moved ext (value p) (set_of_value sets p) th
+      val new =
+        if n < 12 then move sets (C (n, hd ps)) th
+        else
+          let
+            val count = List.length (static_parts n ps)
+            val ths = split th (List.length (prop_parts n ps yv))
+            fun one (this as {kind, values, facts, runs} : value_case, th) =
+              let
+                val hyps = case_hyps this
+                val here = List.map assume hyps
+                val th = case kind of SOME p => use (assume (kind_is (kind_part n ps) p)) th | NONE => th
+                val th = cut here (values_of_theorem th (List.map (v o #1) values))
+                val all = split th (List.length facts + List.length runs)
+                val all = ListPair.map (fn (p, th) => move (here @ sets) p th) (facts, all) @ List.drop (all, List.length facts)
+                val th = close (List.map #1 values) (given hyps (is (conj (case_facts this y2v)) (join all)))
+              in case kind of SOME p => discharge (kind_is (kind_part n ps) p) th | NONE => th end
+          in join (List.take (ths, count) @ ListPair.mapEq one (cases_for n ps, List.drop (ths, count))) end
+    in close (xs @ ["tr.y", y2_name]) (given hyps (is (said n ps y2v) new)) end
+  val grow_laws = List.map grow_law fact_numbers
+  (* the list L gets one more fact r, and y gets longer. third: what is said if a fact with the number n is r *)
+  val r0 = v "tr.r" and L0 = v "tr.l"
+  fun good_longer n (r, r_set, L_set) (good, ext) third =
+    let
+      val xs = part_names n
+      val ps = List.map X xs
+      val sets = List.map set_of_name xs
+      val fact = fact_with n ps
+      val fact_set = set_of_value sets (C (n, Tr.tuple ps))
+      val h = occ (fact, Cons (r, L0))
+      val goal = said n ps y2v
+      val either = cut [fact_set, r_set, L_set, assume h] (values Lists_.in_cons [fact, r, L0])
+      val e = Equal (fact, r)
+      val h' = occ (fact, L0)
+      val before_it = cut (sets @ [assume h']) (values good (List.map v xs))
+      val later = discharge h' (cut (sets @ [ext, before_it]) (values (List.nth (grow_laws, n)) (List.map v xs @ [yv, y2v])))
+    in close xs (given (List.map (Set o v) xs @ [h]) (by [either, discharge e (is goal (third (ps, sets) (assume e))), later] goal)) end
+  val number_v = v "tr.k"
+  fun numbers_differ (m, n) =
+    if m < n then less (m, n) else let val e = Equal (number m, number n) in discharge e (by [less (n, m), turn (assume e)] False) end
+  val long_hyps = fn n => [Set L0, all_good n (L0, yv), extends (yv, y2v)]
+  (* tr.k, tr.r, tr.l, tr.y, tr.y': the new fact (k, r) has another number than n *)
+  fun good_other n =
+    let
+      val hyps = [Set number_v, Set r0, Not (Equal (number n, number_v))] @ long_hyps n
+      val [k_set, r_set, differ, L_set, good, ext] = List.map assume hyps
+      val r = Ordered (number_v, r0)
+      val th = good_longer n (r, by [pair_set (number_v, r0), k_set, r_set] (Set r), L_set) (good, ext) (fn (ps, sets) => fn e =>
+        by [by (pair_parts (number n, value (Tr.tuple ps)) (number_v, r0) :: number_set n :: set_of_value sets (Tr.tuple ps) :: [e, k_set, r_set, differ]) False] (said n ps y2v))
+    in close ["tr.k", "tr.r", "tr.l", "tr.y", y2_name] (given hyps (is (all_good n (Cons (r, L0), y2v)) th)) end
+  (* the parts, tr.l, tr.y, tr.y': it has the number n *)
+  fun good_same n =
+    let
+      val ws = List.map (fn x => "tr.w." ^ x) (part_names n)
+      val qs = List.map X ws
+      val r = fact_with n qs
+      val hyps = List.map (Set o v) ws @ long_hyps n @ [said n qs y2v]
+      val known = List.map assume hyps
+      val w_sets = List.take (known, List.length ws)
+      val [L_set, good, ext, new] = List.drop (known, List.length ws)
+      val th = good_longer n (r, set_of_value w_sets (C (n, Tr.tuple qs)), L_set) (good, ext) (fn (ps, sets) => fn e =>
+        let
+          val (vts, ts) = (List.map value ps, List.map value qs)
+          val both = by (pair_parts (number n, value (Tr.tuple ps)) (number n, value (Tr.tuple qs)) :: number_set n :: e ::
+            [set_of_value sets (Tr.tuple ps), set_of_value w_sets (Tr.tuple qs)]) (Equal (value (Tr.tuple ps), value (Tr.tuple qs)))
+          val equal = List.map (fn (x, t) => by (both :: tuple_parts vts ts @ tuple_sets vts @ tuple_sets ts @ sets @ w_sets) (Equal (x, t))) (ListPair.zipEq (vts, ts))
+        in Q.replace (List.map turn equal) new (said n ps y2v) end)
+    in close (ws @ ["tr.l", "tr.y", y2_name]) (given hyps (is (all_good n (Cons (r, L0), y2v)) th)) end
+  val goods_other = List.map good_other fact_numbers
+  val goods_same = List.map good_same fact_numbers
 end;
