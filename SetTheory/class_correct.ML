@@ -777,7 +777,6 @@ struct
           val start = (known, results, List.map (fn (p, th) => (p, is (occ (value p, yv)) th)) old)
           val after = List.foldl (fn (p, all) => use_premise true p all) start new
           val (known, results, facts) = List.foldl (fn (p, all) => use_premise false p all) after new
-          val all_known = known @ List.map #2 facts
           (* the law of the part *)
           val values_found = List.map (fn x => (x, X x)) (List.filter (fn x => not (List.exists (fn (y, _) => x = y) equations)) vars)
           val values_found = List.foldl (fn ((x, q), found) => found @ [(x, put_known found q)]) values_found equations
@@ -1071,7 +1070,7 @@ struct
   val every_step = over_tuples [sv, yv] source step_body ((fn _ => no_steps_law) :: List.tabulate (List.length StageRules.stage04_rules, one_more_step))
 
   (* ==== the whole program ====
-     pf.p, tr.steps, tr.facts: for a formula p that has no class terms and a correct proof s in Stage04, which proves p from no assumptions, and
+     tr.steps, tr.facts, tr.formula: for a formula p that has no class terms and a correct proof s in Stage04, which proves p from no assumptions, and
      proves that p is such a formula, the program gives a correct proof in Stage03 that proves p from no assumptions *)
   val p_name = "tr.formula"
   val xp = X p_name
