@@ -14,7 +14,10 @@ struct
     fun all_of ps = case List.rev ps of last :: rest => List.foldl And last rest | [] => Not False
   in
     (* the code of a program: its number and its parts *)
-    fun number n = symbol "number" [] (kind_number n) []
+    fun new_number n = symbol "number" [] (kind_number n) []
+    (* [WHY] The codes are large terms and are needed all the time, so those of the small numbers are made only once *)
+    val small_numbers = Vector.tabulate (128, new_number)
+    fun number n = if 0 <= n andalso n < 128 then Vector.sub (small_numbers, n) else new_number n
     val No_parts = symbol "none" [] EmptyClass []
     fun program n ts = Ordered (number n, case ts of [] => No_parts | _ =>
       let fun all [t] = t | all (t :: ts) = Ordered (t, all ts) | all [] = raise Fail "program" in all ts end)
@@ -62,8 +65,12 @@ struct
   val [r', s', p', a'] = List.map v ["r'", "s'", "p'", "a'"]
 
   (* ---- codes of programs. A form: the number and the parts ---- *)
-  fun number_set n = is (Set (number n)) (C.number_set n)
-  fun less (m, n) = is (Not (Equal (number m, number n))) (C.less (m, n))
+  (* the theorems found so far. [WHY] Almost every step of a proof about programs needs some of them *)
+  fun kept make =
+    let val found = ref []
+    in fn a => case List.find (fn (b, _) => a = b) (!found) of SOME (_, th) => th | NONE => let val th = make a in found := (a, th) :: !found; th end end
+  val number_set = kept (fn n => is (Set (number n)) (C.number_set n))
+  val less : int * int -> theorem = kept (fn (m, n) => is (Not (Equal (number m, number n))) (C.less (m, n)))
   val no_parts_set = is (Set No_parts) N.empty_is_set
   fun parts_term [] = No_parts | parts_term ts = tuple ts
   (* known: the parts are sets *)

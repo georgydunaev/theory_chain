@@ -11,7 +11,7 @@ kernel_test() {    # FOLDER FILE...
   # a test that passed with the same files is not run again. FRESH=1 runs all
   passed="$PWD/.cache/passed_$({ poly -v; cd "$folder"; sha256sum "$@"; } | sha256sum | cut -d' ' -f1)"
   [ -z "$FRESH" ] && [ -f "$passed" ] && { echo "@@kernel tests of $folder, $last: not changed since they passed"; return; }
-  if out=$(cd "$folder" && echo "$uses" | poly -q --error-exit 2>&1); then echo "@@kernel tests of $folder, $last: $(echo "$out" | grep -c '^KERNEL_TEST_PASSED') files passed"; mkdir -p .cache; : > "$passed"
+  if out=$(cd "$folder" && echo "$uses" | poly -q $HEAP --error-exit 2>&1); then echo "@@kernel tests of $folder, $last: $(echo "$out" | grep -c '^KERNEL_TEST_PASSED') files passed"; mkdir -p .cache; : > "$passed"
   else echo "@@kernel tests of $folder, $last: failed"; echo "$out" | grep -v '^ok ' | tail -n 30; exit 1; fi
 }
 jobs=
@@ -117,6 +117,10 @@ for job in $jobs; do wait "$job" || failed=1; done
 (set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   axioms.ML proof_lists.ML programs.ML checker.ML correct_proofs.ML complete.ML stage_checkers.ML translator.ML stage00_rules.ML deduction_translator.ML writers.ML \
   step_translation.ML deduction_correct.ML translation_tests.ML deduction_test.ML) || failed=1
+# this one takes more than half an hour. Without the limit for the heap (in megabytes) it can need more than 15 gigabytes
+(HEAP=--maxheap=9000; set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
+  axioms.ML proof_lists.ML programs.ML checker.ML correct_proofs.ML complete.ML stage_checkers.ML translator.ML exchange_translator.ML class_translator.ML writers.ML \
+  step_translation.ML class_correct.ML translation_tests.ML class_test.ML) || failed=1
 [ $failed = 0 ] || { echo KERNEL_TESTS_FAILED; exit 1; }
 [ "$1" = kernels ] && exit 0
 workshop() {       # COMMAND of Stage00/workshop, with its arguments

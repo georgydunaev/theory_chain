@@ -128,6 +128,9 @@ struct
               | Pair_tree (a, b) => by [pair_set (tree_term a, tree_term b), set a, set b] (Set (tree_term t)) | _ => raise Fail "digits"
         val t = digits_tree (digits Translator.width k)
     in is (Set (Translator.digits_term k)) (set t) end)
+  (* the codes without parts are constants of the programs too, and are sets *)
+  val digits_sets = digits_sets @ List.tabulate (12, fn n =>
+    is (Set (value (C (n, K No_parts)))) (by [pair_set (number n, No_parts), number_set n, no_parts_set] (Set (Ordered (number n, No_parts)))))
   fun digits_set k = List.nth (digits_sets, k)
   (* the correct proofs with one more step by the rule k: variables, s, l *)
   fun step_law_of (d : I.definition) c rules k =
@@ -153,8 +156,11 @@ struct
       val raw = values (List.nth (#closed d, k + 1)) (List.map v variables @ [s, l])
       val raw = is (case statement raw of Implies (side, _) => chain [side, In (Ordered (s, l), c), Set (Ordered (longer_s, longer))] goal | _ => raise Fail "step_law") raw
       val th = by (raw :: whole :: known) goal
-    in close (variables @ ["pf.s", "pf.l"]) (given hyps (join [s_new, l_new, th, cut [r_set, l_set] (values extends_cons [value result, l]),
-         cut [r_set, l_set] (values first_occurs [value result, l])])) end
+      val all = close (variables @ ["pf.s", "pf.l"]) (given hyps (join [s_new, l_new, th, cut [r_set, l_set] (values extends_cons [value result, l]),
+         cut [r_set, l_set] (values first_occurs [value result, l])]))
+      (* [WHY] Terms are put in that have variables with the names of the rules. With other names for the bound variables, the kernel need not rename them *)
+      val new = List.map (fn x => "pf.v." ^ x) variables
+    in close (new @ ["pf.s", "pf.l"]) (values all (List.map v new @ [s, l])) end
   val kept = ref ([] : (int * theorem) list)
   fun step_law k = case List.find (fn (j, _) => j = k) (!kept) of
       SOME (_, th) => th | NONE => let val th = step_law_of target cr target_rules k in kept := (k, th) :: !kept; th end

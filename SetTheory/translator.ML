@@ -18,18 +18,29 @@ struct
       | Computed of (string * string * pattern) list * string * pattern    (* the program with this name, for the pattern. (x, f, p) in the list: the
            variable x of the pattern is not in env. It is the result of the program f for the input (f, p) *)
       | Again of string * pattern                          (* f, for the input ((f, pattern), the steps so far). env has the variable f *)
-    (* the place of the variable x in env *)
-    fun place_in env x =
+    (* the first place of a pattern in env, and of those the one with the shortest way *)
+    fun place_of env pattern =
       let
-        fun find here pattern =
-          case pattern of
-            X y => if x = y then SOME here else NONE | K _ => NONE | C (_, a) => find (Seq (here, Snd)) a
-          | D (a, b) => (case find (Seq (here, Fst)) a of SOME p => SOME p | NONE => find (Seq (here, Snd)) b)
-      in case find Fst env of SOME p => p | NONE => raise Fail ("Translator: no value for " ^ x) end
+        fun length p = case p of Seq (a, b) => length a + length b | _ => 1
+        fun find here p =
+          if p = pattern then SOME here else
+          case p of
+            C (_, a) => find (Seq (here, Snd)) a
+          | D (a, b) => (case (find (Seq (here, Fst)) a, find (Seq (here, Snd)) b) of
+                (SOME p, SOME q) => SOME (if length q < length p then q else p) | (SOME p, NONE) => SOME p | (NONE, q) => q)
+          | _ => NONE
+      in find Fst env end
+    fun place_in env x = case place_of env (X x) of SOME p => p | NONE => raise Fail ("Translator: no value for " ^ x)
+    (* [WHY] The programs are large terms. So what is in env as a whole is taken from there, and is not put together again *)
     fun filled env pattern =
       case pattern of
-        X x => place_in env x | K t => Const t | D (a, b) => Both (filled env a, filled env b)
-      | C (n, a) => Both (Const (number n), filled env a)
+        K t => Const t
+      | C (_, K No_parts) => Const (value pattern)
+      | _ => (case place_of env pattern of
+            SOME p => p
+          | NONE => (case pattern of
+                D (a, b) => Both (filled env a, filled env b) | C (n, a) => Both (Const (number n), filled env a)
+              | _ => raise Fail "Translator: no value for a variable"))
     val width = width StageRules.stage02_rules             (* also for Stage01 *)
     fun digits_term k = tree_term (digits_tree (digits width k))
     val none = K No_parts
@@ -48,8 +59,13 @@ struct
           let
             fun fill a = case a of
                 X x => (case List.find (fn (y, _, _) => x = y) values of
-                    SOME (_, g, p) => Seq (filled env (D (K (Variable g), p)), Any (Variable g)) | NONE => place_in env x)
-              | K t => Const t | D (a, b) => Both (fill a, fill b) | C (n, a) => Both (Const (number n), fill a)
+                    SOME (_, g, p) => (case place_of env (X g) of
+                        SOME g => Seq (Both (g, Both (g, filled env p)), Go)          (* env has the program g *)
+                      | NONE => Seq (filled env (D (K (Variable g), p)), Any (Variable g)))
+                  | NONE => place_in env x)
+              | K t => Const t
+              | _ => (case place_of env a of SOME p => p | NONE => (case a of
+                    D (a, b) => Both (fill a, fill b) | C (n, a) => Both (Const (number n), fill a) | _ => raise Fail "Translator: Computed"))
           in Seq (Both (fill pattern, Snd), Any (Variable f)) end
     fun writer env commands =
       case commands of
