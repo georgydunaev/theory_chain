@@ -308,10 +308,171 @@ struct
             val all = (f, input, sv, yv, List.map value new)
           in finish (prog, needs, new) (open_result all (is (result_formula all) th) (fn (s1, y1) => fn a :: b :: c :: run' :: rest =>
                let
-                 val run = run prog [a, assume (Set f)] (fn t => if t = f then (Set_tree s1, run') else raise Fail "one_command_law: a program")
+                 val run = run prog (a :: assume (Set f) :: List.map set_of_name (List.filter is_program (distinct (variables_in a')))) (fn t => if t = f then (Set_tree s1, run') else raise Fail "one_command_law: a program")
                in has_result (coded prog, here, sv, yv, List.map value new) (s1, y1) (a :: b :: c :: is (gives (coded prog, Ordered (here, sv), s1)) run :: rest) end
              | _ => raise Fail "one_command_law")) end
     end
   (* others: about the variables with other names *)
   and substitute_all found p = List.foldl (fn ((x, a), p) => if is_program x then p else substitute (value a, x, p)) p found
+
+  (* ---- the law of a list of commands, from those of the commands, for the program f. As law_of_commands in writers.ML, but with names ---- *)
+  fun differ_by ({found, ...} : names) assumed (a, b) =
+    case (List.exists (fn p => p = (a, b)) assumed, List.exists (fn p => p = (b, a)) assumed) of
+      (true, _) => assume (differ_formula (a, b))
+    | (_, true) => discharge (Equal (value a, value b)) (by [assume (differ_formula (b, a)), turn (assume (Equal (value a, value b)))] False)
+    | _ =>
+      let
+        fun code p = case p of
+            C (n, a) => (n, a, [])
+          | X x => (case List.find (fn (y, _) => x = y) (!found) of SOME (_, C (n, a)) => (n, a, [turn (assume (equation (x, C (n, a))))]) | _ => raise Fail ("not known to be different: " ^ x))
+          | _ => raise Fail "not known to be different"
+        val ((m, a', one), (n, b', two)) = (code a, code b)
+        val _ = if m = n then raise Fail "not known to be different: the same kind" else ()
+        val th = not_equal (m, value a') (n, value b') [pattern_set a', pattern_set b']
+      in if List.null one andalso List.null two then is (differ_formula (a, b)) th else Q.replace (one @ two) th (differ_formula (a, b)) end
+  (* the names of programs in a program *)
+  fun called_names prog =
+    case prog of
+      Any (Variable x) => [x] | Both (a, b) => called_names a @ called_names b | Seq (a, b) => called_names a @ called_names b
+    | If (a, b, c, d) => List.concat (List.map called_names [a, b, c, d]) | _ => []
+  (* a law for each input of the form (e, s) *)
+  type closed_law = {prog : prog, needs : pattern list, new : pattern list, law : theorem}
+  fun formula_for e f (needs, new) = every ["tr.s", "tr.y"] (chain (command_hyps needs) (result_formula (f, e, sv, yv, List.map value new)))
+  fun set_of_code prog = prog_set (List.map set_of_name (called_names prog) @ digits_sets @ numbers) prog
+  (* a few commands, one after the other: the law that they prove makes *)
+  fun few_commands (e, e_set) (laws : closed_law list) makes : closed_law =
+    let
+      val n = List.length laws
+      fun f_name i = "tr.f." ^ Int.toString i
+      fun r_name i = if i = n then f_name n else "tr.r." ^ Int.toString i
+      val (fs, rs) = (v o f_name, v o r_name)
+      val [s_set, y_set, right] = List.map assume [Set sv, Set yv, correct (sv, yv)]
+      (* what must be there before, and what is used after the command i *)
+      val (_, needs) = List.foldl (fn ({needs, new, ...}, (there, found)) =>
+        (new @ there, found @ List.filter (fn p => not (List.exists (fn q => p = q) (there @ found))) (distinct_patterns needs))) ([], []) laws
+      val all_new = List.concat (List.map #new laws)
+      val needs = needs @ List.filter (fn p => not (List.exists (fn q => p = q) (all_new @ needs))) (distinct_patterns makes)
+      fun later i = List.concat (List.map #needs (List.drop (laws, i))) @ makes
+      fun there have p = case List.find (fn (q, _) => p = q) have of SOME (_, th) => th | NONE => raise Fail "few_commands: a fact is not there"
+      val whole = List.map value makes
+      fun go i (s, y, s_set, y_set, correct, have) ext runs =
+        if i > n then
+          let
+            val ((_, _, last_run) :: earlier) = runs
+            fun back (_, [], run) = run
+              | back (i, ((s0, s0_set), (s1, s1_set), run) :: rest, later) =
+                  back (i - 1, rest, cut [s0_set, s1_set, s_set, run, later] (values (assume (then_formula (rs i, fs i, rs (i + 1), here))) [s0, s1, s]))
+          in has_result (rs 1, here, sv, yv, whole) (s, y) ([s_set, y_set, correct, back (n - 1, earlier, last_run), ext] @ List.map (there have) makes) end
+        else
+          let
+            val {needs, new, ...} = List.nth (laws, i - 1)
+            val th = values (assume (command_formula (fs i) (needs, new))) [s, y]
+            val th = cut ([s_set, y_set, correct] @ List.map (there have) needs) th
+            val all = (fs i, here, s, y, List.map value new)
+          in open_result all (is (result_formula all) th) (fn (s1, y1) => fn a :: b :: c :: run :: ext1 :: facts =>
+               let
+                 val facts = ListPair.zipEq (new, facts)
+                 val later = later i
+                 val old = List.filter (fn (p, _) => List.exists (fn q => p = q) later andalso not (List.exists (fn (q, _) => p = q) facts)) have
+                 val old = List.map (fn (p, th) => (p, moved ext1 (value p) (pattern_set p) th)) old
+                 val ext = if i = 1 then ext1 else cut [ext, ext1] (values extends_twice [yv, y, y1])
+               in go (i + 1) (s1, y1, a, b, c, facts @ old) ext (((s, s_set), (s1, a), run) :: runs) end
+             | _ => raise Fail "few_commands") end
+      val th = go 1 (sv, yv, s_set, y_set, right, List.map (fn p => (p, assume (occ (value p, yv)))) needs) y_set []
+      val here_set = assume (Set here)
+      val th = List.foldl (fn (i, th) =>
+          let
+            val prog = then_program (fs i, rs (i + 1))
+            val sets = [assume (Set (fs i)), assume (Set (rs (i + 1)))]
+            val law = cut (sets @ [here_set]) (values then_law [fs i, rs (i + 1), here])
+          in put_program (r_name i, coded prog) [(Set (rs i), prog_set (sets @ numbers) prog), (then_formula (rs i, fs i, rs (i + 1), here), law)] th end)
+        th (List.tabulate (n - 1, fn i => i + 1))
+      val th = put_program ("tr.env", e) ((Set here, e_set) ::
+        ListPair.mapEq (fn (i, {needs, new, ...}) => (command_formula (fs i) (needs, new), assume (formula_for e (fs i) (needs, new)))) (List.tabulate (n, fn i => i + 1), laws)) th
+      val th = List.foldl (fn (i, th) =>
+          let val {prog, needs, new, law} = List.nth (laws, i - 1)
+          in put_program (f_name i, coded prog) [(Set (fs i), set_of_code prog), (formula_for e (fs i) (needs, new), law)] th end)
+        th (List.tabulate (n, fn i => i + 1))
+      fun one_after_the_other [p] = p | one_after_the_other (p :: ps) = Seq (Both (Fst, p), one_after_the_other ps) | one_after_the_other [] = raise Fail "few_commands"
+      val prog = one_after_the_other (List.map #prog laws)
+    in {prog = prog, needs = needs, new = makes, law = is (formula_for e (coded prog) (needs, makes)) (close ["tr.s", "tr.y"] (given (command_hyps needs) th))} end
+  fun compose (making as {env, names, makers, ...} : making) (command_laws : command_law list) (law : named_law) =
+    let
+      val {vars, needs, makes, equations, ...} = law
+      val e = folded names env
+      val e_set = pattern_set e
+      val e = value e
+      (* th is about here and about the makers that prog calls: the same about e, with their programs. closed: those of the makers *)
+      fun closed_makers closed prog th =
+        let
+          val used = List.filter (fn (name, _, _, _) => List.exists (fn x => x = name) (called_names prog)) closed
+          val th = put_program ("tr.env", e) ((Set here, e_set) ::
+            List.map (fn (name, _, result, _) => (gives_formula (v name, here) result, assume (gives_formula (v name, e) result))) used) th
+        in List.foldl (fn ((name, (full, full_set), result, lemma), th) =>
+             put_program (name, coded full) [(Set (v name), full_set), (gives_formula (v name, e) result, lemma)] th) th used end
+      fun full_code closed prog = Tr.named (List.map (fn (name, (full, _), _, _) => (name, full)) closed) prog
+      val closed = List.foldl (fn ({name, code, lemma, result, way, ...} : maker, closed) =>
+          let
+            val full = full_code closed code
+            val lemma = if way then lemma else closed_makers closed code lemma
+          in (name, (full, set_of_code full), result, is (gives_formula (coded full, e) result) lemma) :: closed end) [] (List.rev (!makers))
+      val closed_laws = List.map (fn {prog, needs, new, law} : command_law =>
+        let val full = full_code closed prog
+        in {prog = full, needs = needs, new = new, law = is (formula_for e (coded full) (needs, new)) (closed_makers closed prog law)} end) command_laws
+      (* [WHY] In a long list, each command would be put into a large theorem. So the last few get one law, and this is the last command of those
+         before them *)
+      fun all laws =
+        let val n = List.length laws
+        in if n <= 8 then few_commands (e, e_set) laws makes
+           else few_commands (e, e_set) (List.take (laws, 7) @ [all (List.drop (laws, 7))]) makes end
+      val hyps = named_hyps law
+      val basics = List.map assume [Set sv, Set yv, correct (sv, yv)]
+      val start = List.map (fn p => (p, assume (occ (value p, yv)))) needs
+      fun there p = case List.find (fn (q, _) => p = q) start of SOME (_, th) => th | NONE => raise Fail "compose: a fact is not there"
+      val th = if List.null closed_laws then
+          let val (_, run) = run_program {known = [e_set, hd basics], unfold = no_unfold} [] Snd (Pair_tree (Set_tree e, Set_tree sv))
+          in has_result (Second, e, sv, yv, List.map value makes) (sv, yv) (basics @ [run, values extends_itself [yv]] @ List.map there makes) end
+        else let val {needs, law, ...} = all closed_laws in cut (basics @ List.map there needs) (values law [sv, yv]) end
+      (* the formulas for the names that are not in the law *)
+      val inner = List.take (!(#found names), List.length (!(#found names)) - List.length equations)
+      val th = List.foldl (fn ((x, p), th) =>
+          put_program (x, value p) [(Set (v x), pattern_set p), (equation (x, p), Q.reflexive (value p))] th) th inner
+    in with_theorem law (is (named_formula law) (close (vars @ ["tr.s", "tr.y"]) (given hyps th))) end
+
+  (* ---- the laws of the parts of the class translator ---- *)
+  val used_laws = List.map (fn (p : part) => named_from (assumed_law (part_spec (v (#name p)) p))) (T.itself_part :: T.basic_parts)
+  val q0 = X "q0"
+  fun uses_q0 commands = List.exists (fn c => case c of Tr.Through (_, D (_, D (a, b))) => a = q0 andalso b = q0 | _ => false) commands
+  val itself_q0 : named_law =
+    let val {vars, f, env, needs, makes, ...} = works_spec q0
+        val law : named_law = {vars = vars, f = f, env = env, needs = needs, equations = [], different = [], others = [], makes = makes, law = nothing_known}
+    in with_theorem law (is (named_formula law) (assume (works q0))) end
+  (* the law of a part or a layer, for the program f, without its proof. renamed: with the names for a law that is used *)
+  fun class_law f {part = {env, needs, makes, ...} : part, different, q0_works} names : named_law =
+    let
+      val env = folded names env
+      val (needs, makes) = (List.map (folded_fact names) needs, List.map (folded_fact names) makes)
+      val different = List.map (fn (a, b) => (folded names a, folded names b)) different
+      val equations = List.rev (!(#found names))
+      val vars = List.filter (fn x => not (is_program x) andalso not (List.exists (fn (y, _) => x = y) equations)) (distinct (variables_in env @ List.concat (List.map variables_in (needs @ makes))))
+    in {vars = vars @ List.map #1 equations, f = f, env = env, needs = needs, equations = equations, different = different,
+        others = if q0_works then [works q0] else [], makes = makes, law = nothing_known} end
+  fun as_used q0_works law = assumed_named (in_other_names (if q0_works then [works (other q0)] else []) law)
+  fun class_laws ({layers, different, ...} : class_part) =
+    let
+      val q0_works = uses_q0 (#commands (hd layers))
+      fun spec f layer = class_law f {part = layer, different = different, q0_works = q0_works}
+      fun one (n, layer as {name, env, commands, ...} : part) =
+        let
+          val names = new_names ""
+          val law = spec (coded_part layer) layer names
+          fun used (f, _) = List.mapPartial (fn {part, different, layers, ...} : class_part => if #name part <> f then NONE else
+              let val q0_works = uses_q0 (#commands (hd layers))
+              in SOME (as_used q0_works (class_law (v f) {part = part, different = different, q0_works = q0_works} (new_names ""))) end) T.class_parts
+          val laws = if n = 0 then (if q0_works then [itself_q0] else []) @ used_laws @ List.concat (List.map (fn c => case c of Tr.Through a => used a | _ => []) commands)
+            else let val before_it = List.nth (layers, n - 1) in [as_used q0_works (spec (v (#name before_it)) before_it (new_names ""))] end
+          val making : making = {env = env, names = names, makers = ref [], set = pattern_set}
+          val command_laws = List.map (one_command_law making laws (differ_by names (#different law))) commands
+        in (name, compose making command_laws law) end
+    in ListPair.map one (List.tabulate (List.length layers, fn n => n), layers) end
 end;

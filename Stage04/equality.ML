@@ -127,7 +127,7 @@ struct
   (* one name for two bound variables: x, if possible, because the premises may be about x *)
   fun common (x, p) (x', p') =
     if not (free x (Forall (x', p'))) andalso free_for (Variable x, x', p') then x
-    else L.other_than (x :: x' :: variables p @ variables p')
+    else hd (NewNames.new_names 1 [Class (x, p), Class (x', p')])
 
   fun both premises (p, p') =
     if p = p' then itself p else
@@ -189,7 +189,7 @@ struct
                            (symmetric (renamed_class y (x', p'))) end
            else
            let
-             val k = L.other_than (x :: variables p @ variables p')
+             val k = hd (NewNames.new_names 1 [Class (x, p), Class (x, p')])
              val (law, law') = (halves (class_term (k, x, p)), halves (class_term (k, x, p')))
              val set = Exists (k, In (Variable x, Variable k))
              val (there, back) = both premises (p, p')
