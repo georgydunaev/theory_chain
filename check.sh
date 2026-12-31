@@ -117,7 +117,7 @@ for job in $jobs; do wait "$job" || failed=1; done
 (set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   axioms.ML proof_lists.ML programs.ML checker.ML correct_proofs.ML complete.ML stage_checkers.ML translator.ML stage00_rules.ML deduction_translator.ML writers.ML \
   step_translation.ML deduction_correct.ML translation_tests.ML deduction_test.ML) || failed=1
-# this one takes about 20 minutes. Without the limit for the heap (in megabytes) it can need more than 15 gigabytes
+# this one takes more than half an hour. Without the limit for the heap (in megabytes) it can need more than 15 gigabytes
 (HEAP=--maxheap=9000; set_theory numbers.ML codes.ML hilbert.ML provable.ML quantifiers.ML natural.ML replacement.ML leibniz.ML expressions.ML \
   axioms.ML proof_lists.ML programs.ML checker.ML correct_proofs.ML complete.ML stage_checkers.ML translator.ML exchange_translator.ML class_translator.ML writers.ML \
   step_translation.ML class_correct.ML translation_tests.ML class_test.ML) || failed=1

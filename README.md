@@ -117,7 +117,10 @@ richer theory grew out of it, justified by the one before. The stages are the fo
   `SetTheory/deduction_translator.ML`, `deduction_correct.ML`, `deduction_test.ML`: the same from Stage01 to Stage00. Stage00 has no
   assumptions, so a theorem p with the assumptions l becomes the chain of implications (l => p), as in `Stage01/THEOREM.md`.
   `SetTheory/stage00_rules.ML`: what (l => p) is.
-  `SetTheory/step_translation.ML`: what the three proofs have in common. `SetTheory/translation_tests.ML`: what the tests have in common.
+  `SetTheory/class_translator.ML`, `class_correct.ML`, `class_test.ML`: the same from Stage04 to Stage03. A formula with class terms
+  becomes a formula without them, as in `Stage04/THEOREM.md`. If a proof in Stage04 proves p from no assumptions, and p has no class
+  terms, then the program gives a proof of p itself in Stage03. The test takes more than half an hour.
+  `SetTheory/step_translation.ML`: what the four proofs have in common. `SetTheory/translation_tests.ML`: what the tests have in common.
   `SetTheory/natural.ML`: the coded logic of Stage01, and tools for proofs about it.
   `SetTheory/hilbert.ML`: small proofs in the coded logics.
   `SetTheory/tools.ML`: small steps for the proofs in this folder. `SetTheory/tools_test.ML`: definitions keep the variables of
