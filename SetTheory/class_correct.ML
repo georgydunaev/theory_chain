@@ -475,4 +475,110 @@ struct
           val command_laws = List.map (one_command_law making laws (differ_by names (#different law))) commands
         in (name, compose making command_laws law) end
     in ListPair.map one (List.tabulate (List.length layers, fn n => n), layers) end
+  (* for each part: its layers with their laws. The last one is the part itself *)
+  val laws_of_parts = List.map (fn p : class_part => (p, class_laws p)) T.class_parts
+
+  (* ==== the translation of a formula or a term ==== *)
+  val (tr, ls) = (v T.tr_name, v T.list_name)
+  val does_tr = does (coded T.translation_program, tr)
+  val does_ls = does (coded T.list_program, ls)
+  val [n0, n1, n2, n3] = [T.n0, T.n1, T.n2, T.n3]
+  val (letter, bottom, to, all) = (T.letter, Tr.bottom, Tr.to, Tr.all)
+  fun member_of (a, b) = C (3, D (a, b)) fun class_of (i, p) = C (7, D (i, p)) fun cons (p, l) = C (6, D (p, l))
+  val nil_pattern = C (5, K No_parts)
+  fun translation_input (j, n, x) = D (X T.tr_name, D (j, D (n, x)))
+  fun list_input l = D (X T.list_name, l)
+  (* a result that is known: (input, result, the theorem) *)
+  type known_result = term * tree * theorem
+  fun result_of (f, input, z) th : known_result = (value input, env_tree z, is (gives (f, value input, value z)) th)
+  (* run the two programs. results: what is known. All other runs are made here *)
+  fun translate known (results : known_result list) (f, input) =
+    let
+      val known = known @ List.map (assume o Set) [tr, ls] @ no_parts_set :: List.tabulate (12, number_set) @ digits_sets
+      fun go f x =
+        case List.find (fn (y, _, _) => tree_term x = y) results of
+          SOME (_, z, th) => (z, th)
+        | NONE =>
+            let val (prog, does) = if f = tr then (T.translation_program, does_tr) else if f = ls then (T.list_program, does_ls) else raise Fail "translate"
+                val (y, th) = run_program {known = known, unfold = fn _ => fn t => fn x => go t x} [Any tr, Any ls] prog x
+            in (y, cut [th] (values (assume does) [tree_term x, tree_term y])) end
+    in go f (env_tree input) end
+  fun translated known results input z = is (gives (tr, value (translation_input input), value z)) (#2 (translate known results (tr, translation_input input)))
+  fun letter_is_not_new x = is (differ_formula (letter x, n0)) (not_equal (1, v x) (8, No_parts) [set_of_name x, no_parts_set])
+
+  (* ---- the expressions: the least class with these. An expression is a formula or a term ---- *)
+  val ex = v "ct.ex"
+  val expression_clauses : Clauses.clause list =
+    let fun clause variables premises result = {variables = variables, side = conj (Not False :: List.map (Set o v) variables), premises = List.map v premises, result = value result}
+        val [p, q, a, b, i] = [X "p", X "q", X "a", X "b", letter "i"]
+    in [clause [] [] bottom, clause ["i"] [] i, clause ["p", "q"] ["p", "q"] (to (p, q)), clause ["a", "b"] ["a", "b"] (member_of (a, b)),
+        clause ["i", "p"] ["p"] (all (i, p)), clause ["i", "p"] ["p"] (class_of (i, p))] end
+  val expressions = I.assumed ex expression_clauses
+  fun is_expression t = In (t, ex)
+  (* p is an expression, if its variables are *)
+  fun expression_of known p =
+    let
+      fun closed n xs parts =
+        by (values (List.nth (#closed expressions, n)) (List.map value xs) :: List.map (expression_of known) parts @ List.map (is_set_of known) xs @ [is_set_of known p] @ known) (is_expression (value p))
+    in case p of
+         X x => by known (is_expression (v x)) | C (0, _) => closed 0 [] []
+       | C (1, i) => closed 1 [i] [] | C (2, D (p, q)) => closed 2 [p, q] [p, q] | C (3, D (a, b)) => closed 3 [a, b] [a, b]
+       | C (4, D (C (1, i), p)) => closed 4 [i, p] [p] | C (7, D (C (1, i), p)) => closed 5 [i, p] [p] | _ => raise Fail "expression_of" end
+  and is_set_of known p = set_of_value known p
+  (* ---- each expression x has a translation for each j and n, and the program for formulas works for it ---- *)
+  fun there_is input z = conj [Set z, gives (tr, value (translation_input input), z), works_term z]
+  fun has_result_for input = Exists ("ct.z", there_is input (v "ct.z"))
+  fun all_results x = every ["ct.j", "ct.n"] (chain [Set (v "ct.j"), Set (v "ct.n")] (has_result_for (X "ct.j", X "ct.n", x)))
+  (* works for a pattern, from works for its variables *)
+  fun works_for sets known p =
+    let fun one law ts parts = is (works p) (cut (List.map (set_of_value sets) ts @ List.map (works_for sets known) parts) (values law (List.map value ts)))
+    in case p of
+         X _ => by known (works p) | C (0, _) => is (works p) works_bottom | C (3, D (a, b)) => one works_member [a, b] []
+       | C (2, D (a, b)) => one works_to [a, b] [a, b] | C (4, D (i, a)) => one works_all [i, a] [a] | _ => raise Fail "works_for" end
+  (* from (all_results x), for an input: proof (z is a set) (the result) (the program works for z) *)
+  fun open_result_for z known (input as (j, n, x)) th proof =
+    take z (is (has_result_for input) (cut [set_of_value known j, set_of_value known n] (values th [value j, value n]))) (fn h =>
+      let val [a, b, c] = split h 3 in proof (is (Set (v z)) a) (is (gives (tr, value (translation_input input), v z)) b) (is (works (X z)) c) end)
+  val expressions_translated =
+    let
+      val property = ("ct.x", all_results (X "ct.x"))
+      val [j, n, z1, z2] = List.map X ["ct.j", "ct.n", "z1", "z2"]
+      val jn = [Set (v "ct.j"), Set (v "ct.n")]
+      fun split_all h = case statement h of
+          Implies (Implies (_, Implies (_, False)), False) => split_all (and_left h) @ split_all (and_right h) | _ => [h]
+      fun step k known =
+        let
+          val known = List.map assume jn @ List.concat (List.map split_all known)
+          val [i, p, q, a, b] = [letter "i", X "p", X "q", X "a", X "b"]
+          val same = Equal (value i, value j)
+          fun go_for (input as (j, n, x)) parts z known =
+            let
+              fun go [] _ known results =
+                    let val run = translated known results input z
+                        val there = join [set_of_value known z, run, works_for known known z]
+                    in is (has_result_for input) (witness (value z, "ct.z", there_is input (v "ct.z")) (is (there_is input (value z)) there)) end
+                | go (part :: rest) (name :: names) known results =
+                    open_result_for name known part (by known (all_results (#3 part))) (fn a => fn b => fn c =>
+                      go rest names (a :: c :: known) (result_of (tr, translation_input part, X name) b :: results))
+                | go _ _ _ _ = raise Fail "expressions_translated"
+            in go parts ["z1", "z2"] known [] end
+          (* the two cases: the letter is j, or it is not. For the first, all is proved for i, and then j is put for it *)
+          fun two x (part_yes, z_yes) (part_no, z_no) =
+            let
+              val goal = has_result_for (j, n, x)
+              val yes =
+                let val th = go_for (i, n, x) part_yes z_yes (letter_is_not_new "i" :: known)
+                in discharge same (Q.replace [assume same] th goal) end
+              val no = discharge (Not same) (go_for (j, n, x) part_no z_no (assume (Not same) :: letter_is_not_new "i" :: known))
+            in by [yes, no] goal end
+          val th = case k of
+              0 => go_for (j, n, bottom) [] bottom known
+            | 1 => two i ([], T.same_as (n, n3)) ([], T.same_as (n, i))
+            | 2 => go_for (j, n, to (p, q)) [(j, n1, p), (j, n1, q)] (to (z1, z2)) known
+            | 3 => go_for (j, n, member_of (a, b)) [(j, n1, a), (j, n2, b)] (T.atom (z1, z2)) known
+            | 4 => two (all (i, p)) ([(n0, n1, p)], all (i, z1)) ([(j, n1, p)], all (i, z1))
+            | _ => two (class_of (i, p)) ([(n0, n1, p)], T.is_class (n, i, z1)) ([(j, n1, p)], T.is_class (n, i, z1))
+        in close ["ct.j", "ct.n"] (given jn th) end
+      val goals = #goals expressions property
+    in #induction expressions property (ListPair.mapEq (fn (goal, k) => prove goal (step k)) (goals, List.tabulate (6, fn k => k))) end
 end;
