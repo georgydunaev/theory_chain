@@ -1080,4 +1080,69 @@ struct
     in to_tuple step_body [Nil, Nil] [nil_set] (has_translation (Nil, Nil) (Nil, Nil) ([nil_set, nil_set, right, run] @ List.map nothing fact_numbers)) end
   (* s, L: if s is a correct proof in Stage04 of what is in L, then step_body [s, L] *)
   val every_step = over_tuples [sv, yv] source step_body ((fn _ => no_steps_law) :: List.tabulate (List.length StageRules.stage04_rules, one_more_step))
+
+  (* ==== the whole program ====
+     pf.p, tr.steps, tr.facts: for a formula p that has no class terms and a correct proof s in Stage04, which proves p from no assumptions, and
+     proves that p is such a formula, the program gives a correct proof in Stage03 that proves p from no assumptions *)
+  val p_name = "tr.formula"
+  val xp = X p_name
+  val old_formula = C (12, xp)
+  val from_nothing = C (20, D (nil_pattern, xp))
+  val proved_there = C (8, D (nil_pattern, xp))
+  fun conclusion (translator, results, correct_source, correct_target, listed_in) =
+    let
+      fun occ (t, l) = In (Ordered (t, l), listed_in)
+      val (s1, y1) = (v s1_name, v y1_name)
+    in every ["tr.steps", "tr.facts", p_name] (chain [Set all_s, Set all_l, Set (value xp), In (Ordered (all_s, all_l), correct_source), occ (value old_formula, all_l), occ (value from_nothing, all_l)]
+         (Exists (s1_name, Exists (y1_name, conj [Set s1, Set y1, In (Ordered (s1, y1), correct_target), In (Triple (translator, Ordered (value xp, all_s), s1), results),
+           occ (value proved_there, y1)])))) end
+  val program_with_loop = T.translator_with loop
+  val named_law =
+    let
+      val hyps = [Set all_s, Set all_l, Set (value xp), In (Ordered (all_s, all_l), c2), occ (value old_formula, all_l), occ (value from_nothing, all_l)]
+      val known = List.map assume hyps
+      val [s_set, l_set, p_set, correct_s, is_old, is_proved] = known
+      val all = is (translated (all_s, all_l)) (from_tuple step_body [all_s, all_l] (use correct_s (values every_step [Ordered (all_s, all_l)]) :: known))
+      val goal = Exists (s1_name, Exists (y1_name, conj [Set (v s1_name), Set (v y1_name), correct (v s1_name, v y1_name),
+        gives (coded program_with_loop, Ordered (value xp, all_s), v s1_name), occ (value proved_there, v y1_name)]))
+      val th = open_translation (all_s, all_l) all (fn (s1, y1) => fn ths =>
+        let
+          val s1_set :: y1_set :: right :: run :: goods = ths
+          fun prop_of n ps there = split (is (prop n ps y1) (cut (List.map (set_of_value known) ps @ [there]) (values (List.nth (goods, n)) (List.map value ps)))) (List.length (prop_parts n ps y1))
+          val [is_ex, old_said] = prop_of 12 [xp] is_old
+          val said_20 = List.last (prop_of 20 [nil_pattern, xp] is_proved)
+          val p0 = X "tr.p0"
+          val there = is (all_results xp) (use is_ex (values expressions_translated [value xp]))
+        in open_result_for "tr.p0" known (n0, n1, xp) there (fn p0_set => fn gives_p0 => fn _ =>
+             let
+               val sets = p0_set :: known
+               val results = [result_of (tr, translation_input (n0, n1, xp), p0) gives_p0]
+               val (_, nil_run) = translate sets results (ls, list_input nil_pattern)
+               val nil_run = is (gives (ls, value (list_input nil_pattern), Nil)) nil_run
+               (* the facts for these values *)
+               fun facts_for n ps vals th =
+                 let
+                   val [this as {values = xs, facts, ...}] = cases_for n ps
+                   val zs = List.map (fn (x, _) => #2 (valOf (List.find (fn (y, _) => x = y) vals))) xs
+                   val found = ListPair.zipEq (List.map #1 xs, zs)
+                   val hyps = List.map (fn z => set_of_value sets z) zs @ List.map (fn z => if z = p0 then gives_p0 else nil_run) zs
+                   val all = split (cut hyps (values_of_theorem th (List.map value zs))) (List.length facts)
+                 in ListPair.mapEq (fn (p, th) => let val p = put_known found p in (p, is (occ (value p, y1)) th) end) (facts, all) end
+               val facts = facts_for 12 [xp] [("w.p0", p0)] old_said @ facts_for 20 [nil_pattern, xp] [("w.p0", p0), ("w.l0", nil_pattern)] said_20
+               (* the last step: modus ponens *)
+               val {variables, premises, result, ...} = List.nth (StageRules.stage03_rules, 36) : rule
+               val found = [("l", nil_pattern), ("q", xp), ("p", p0)]
+               fun there p = case List.find (fn (q, _) => p = q) facts of SOME (_, th) => th | NONE => raise Fail "named_law: a fact"
+               val law = cut (List.map (set_of_value sets o #2) found @ [s1_set, y1_set] @ List.map (there o put_known found) premises @ [right])
+                 (values (step_law 36) (List.map (fn x => value (put_known found (X x))) variables @ [s1, y1]))
+               val [s2_set, y2_set, right2, _, new] = split law 5
+               val step = Ordered (Tr.digits_term 36, value (Tr.tuple (List.map (fn x => put_known found (X x)) variables)))
+               val (s2, y2) = (Cons (step, s1), Cons (value (put_known found result), y1))
+               fun unfold _ t _ = if t = loop then (Set_tree s1, run) else if t = tr then (env_tree p0, gives_p0) else raise Fail "named_law: a run"
+               val (_, run2) = run_program {known = s1_set :: sets @ program_sets @ step_sets @ List.map set_of_name [T.tr_name, T.list_name] @ digits_sets @ no_parts_set :: List.tabulate (12, number_set), unfold = unfold}
+                 [Any loop, Any tr] program_with_loop (Pair_tree (env_tree xp, Set_tree all_s))
+               fun body (s1, y1) = [Set s1, Set y1, correct (s1, y1), gives (coded program_with_loop, Ordered (value xp, all_s), s1), occ (value proved_there, y1)]
+               val ths = ListPair.mapEq (fn (p, th) => is p th) (body (s2, y2), [s2_set, y2_set, right2, run2, new])
+             in is goal (witness (s2, s1_name, Exists (y1_name, conj (body (v s1_name, v y1_name)))) (witness (y2, y1_name, conj (body (s2, v y1_name))) (join ths))) end) end)
+    in close ["tr.steps", "tr.facts", p_name] (given hyps th) end
 end;

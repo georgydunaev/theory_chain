@@ -618,7 +618,10 @@ struct
     (* the whole program: input (p, s), for a formula p without class terms and a proof s in Stage04 that proves p from no assumptions, and proves
        that p is such a formula. The last step takes p from its translation, which is equivalent *)
     val last_env = D (X "p", X "p0")
-    val last_command = Step (36, [nil_list, X "p0", X "p"])
+    val last_command =                                     (* modus ponens: from p0 and (p0 -> p) *)
+      let val values = [("l", nil_list), ("p", X "p0"), ("q", X "p")]
+          val {variables, ...} = List.nth (StageRules.stage03_rules, 36) : rule
+      in Step (36, List.map (fn x => #2 (valOf (List.find (fn (y, _) => x = y) values))) variables) end
     fun translator_with loop = Seq (Both (Both (Fst, call_translation (X "p") (n0, n1, X "p")), Seq (Snd, start loop)), command_program last_env last_command)
 
     (* ---- the programs without names ---- *)

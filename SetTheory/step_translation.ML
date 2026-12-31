@@ -476,13 +476,17 @@ struct
           put_program (#name p, coded_part p) [set_proof (#name p, part_program p), (law_formula (branch_spec (v (#name p)) (p, extra)), law)] th)
         (discharge does_itself th) (ListPair.zipEq (itself_branches, itself_laws))
     in case statement th of Implies (does_all, _) => use (assume does_all) th | _ => raise Fail "without_itself_parts" end
-  (* more: adds the entries for the programs in program_names *)
-  fun without_names more th =
+  (* th without the parts of the program itself, and the entries for the basic parts *)
+  fun basic_entries th =
     let
       val itself_law = without_itself_parts (#law itself_works)
       val th = without_itself_parts (use (#law itself_works) (discharge (statement (#law itself_works)) th))
       val entries = add_entry ([], []) (self_name, itself_full, fn full => [does_itself_too full, put_entries (add_does (self_name, itself_full) []) itself_law]) []
-      val entries = List.foldl (fn ((p : part, {law, ...} : law), entries) => add_law [] (#name p, part_program p, law) entries) entries (ListPair.zipEq (basic_parts, basic_laws))
+    in (th, List.foldl (fn ((p : part, {law, ...} : law), entries) => add_law [] (#name p, part_program p, law) entries) entries (ListPair.zipEq (basic_parts, basic_laws))) end
+  (* more: adds the entries for the programs in program_names *)
+  fun without_names more th =
+    let
+      val (th, entries) = basic_entries th
       val entries = add_does (step_name, step_named) (more entries)
       val entries = add_entry ([], [(step_name, Tr.named programs step_named)]) (loop_name, loop_named, fn full => [does_itself_too full]) entries
     in put_entries entries th end
