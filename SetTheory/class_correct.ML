@@ -663,7 +663,7 @@ struct
   fun pattern_of t =
     case t of
       Pair_tree (Number n, a) => C (n, pattern_of a) | Pair_tree (a, b) => D (pattern_of a, pattern_of b) | Nothing => K No_parts
-    | Set_tree (Variable x) => X x | Set_tree t => K t | Number n => K (number n) | _ => raise Fail "pattern_of"
+    | Set_tree (Variable x) => X x | Set_tree t => (case List.find (fn p => t = value p) [bottom, nil_pattern, n0, n1, n2, n3] of SOME p => p | NONE => K t) | Number n => K (number n) | _ => raise Fail "pattern_of"
   fun find_fact name known p = case List.find (fn h => statement h = p) known of SOME h => h | NONE => raise Fail ("a fact is not there: " ^ name)
   val new_law_of = (fn (p : class_part) => class_law (v (#name (#part p))) {part = #part p, different = #different p, q0_works = uses_q0 (#commands (hd (#layers p)))} (new_names ""))
   type rule_case = {name : string, number : int, found : (string * pattern) list, variables : string list, extra : formula list, premises : pattern list, result : pattern,
